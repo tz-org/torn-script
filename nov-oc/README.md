@@ -26,7 +26,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 ## 开发约定
 
 - 所有本项目内容只放在 `nov-oc/` 内；唯一例外是仓库根 `.github/workflows/nov-oc-ci.yml`（P4 新增，GitHub 强制位置）。
-- 日常改 `dev`，合入 `main` 一律走 PR；`main` 的必需检查将设为 `nov-oc tests`（P4 落地后生效）。
+- 日常改 `dev`，合入 `main` 一律走 PR；CI 工作流已入仓，`nov-oc tests` 作为 `main` 必需检查在 release PR 首次跑通后设置。
 - 改动前先读 `docs/GLOSSARY.md` 与相关的 `docs/adr/`，术语使用 GLOSSARY 的定义。
 - 数据更新：改 `data/policy.json` 或整体替换官方快照，运行 `node tools/build-data.mjs` 后提交 `data.json`，不要手改 `data.json`（生成器已落地；`data.json` 仍待 P6 用生成器刷新）。
 - 脚本本体改动沿用原版本策略：内部/数据变更不单独升 `@version`。
@@ -53,5 +53,5 @@ node tools/build-data.mjs --allow-removals   # 显式放宽“已有真实权重
 
 ## CI
 
-- 仓库根 `.github/workflows/nov-oc-ci.yml` 在指向 `main` 的 PR 上运行 job `nov-oc tests`：只有改动涉及 `nov-oc/` 时才 `npm ci && npm test`，无改动则跳过安装与测试但 job 仍报成功；`main` 的必需检查上下文为 `nov-oc tests`。
+- 仓库根 `.github/workflows/nov-oc-ci.yml` 在指向 `main` 的 PR 上运行 job `nov-oc tests`：只有改动涉及 `nov-oc/` 时才 `npm ci && npm test`，无改动则跳过安装与测试但 job 仍报成功；job 展示名即必需检查上下文 `nov-oc tests`（待 release PR 首次跑通后设为 `main` 必需检查）。
 - 多项目扩展约定：其他项目按同样的「项目前缀」模式各自新增 `.github/workflows/<项目>-ci.yml`，文件名、顶层 `name`、job 展示名都带项目前缀，互不覆盖；必需检查按 job 展示名配置。

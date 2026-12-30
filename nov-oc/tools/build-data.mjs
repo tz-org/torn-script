@@ -554,14 +554,15 @@ export function buildData({
     changedWeights,
   };
 
-  // 顶层仅五张表，顺序固定；不输出 updatedAt 或任何 API 元数据。
-  const data = {
+  // 顶层仅五张表，顺序由 TABLE_ORDER 固定；不输出 updatedAt 或任何 API 元数据。
+  const tables = {
     OC_NOT_DO: policyTables.OC_NOT_DO,
     INFLUENCE: influence,
     CPRRange: policyTables.CPRRange,
     RESTRICTION_OC_LIST: policyTables.RESTRICTION_OC_LIST,
     MANAGER_CARE: policyTables.MANAGER_CARE,
   };
+  const data = Object.fromEntries(TABLE_ORDER.map((key) => [key, tables[key]]));
   const artifact = serializeArtifact(data);
 
   return { artifact, warnings, summary };
@@ -723,7 +724,6 @@ function formatSummary(summary) {
  * @param {object} [deps]
  * @param {string} [deps.rootDir]        项目根目录（默认脚本上一级目录）
  * @param {Function} [deps.loadWeights]  取权重响应的异步函数（默认真实 fetch）
- * @param {Function} [deps.fetchImpl]    自定义 fetch（默认全局 fetch）
  * @param {object} [deps.stdout]         输出流
  * @param {object} [deps.stderr]         错误流
  * @returns {Promise<number>} 进程退出码
@@ -732,7 +732,7 @@ export async function runCli(argv, deps = {}) {
   const stdout = deps.stdout ?? process.stdout;
   const stderr = deps.stderr ?? process.stderr;
   const rootDir = deps.rootDir ?? DEFAULT_ROOT_DIR;
-  const loadWeights = deps.loadWeights ?? (() => fetchWeights({ fetchImpl: deps.fetchImpl }));
+  const loadWeights = deps.loadWeights ?? (() => fetchWeights());
 
   let check = false;
   let allowRemovals = false;
