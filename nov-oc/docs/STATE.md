@@ -7,11 +7,11 @@
 - [ADR-0001](adr/0001-data-upstream-and-authority.md)：数据上游用 Torn 官方快照定名（OC 名 + 岗位 label），TornProbability `GetRoleWeights` 定权重，飞书退役。
 - [ADR-0002](adr/0002-policy-and-generated-data-split.md)：人工策略单独放 `nov-oc/data/policy.json`，`nov-oc/data.json` 只由 `nov-oc/tools/build-data.mjs` 写入。
 
-## 当前状态（P1–P5 已入仓，数据待 P6 刷新）
+## 当前状态（P1–P6 已入仓，待 release PR 合入 `main`）
 
 - 生产脚本：`nov-oc/nov-oc.user.js`，版本 1.6.11，读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
 - 数据管线已落地：人工策略 `nov-oc/data/policy.json`（四张表，从旧 `data.json` 原样迁移）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
-- `nov-oc/data.json` 仍是旧快照：34 个 OC、含 `updatedAt`，与官方快照存在名称大小写、岗位拼写、权重错配与缺失等差异；待 P6 用生成器重新生成（当前执行 `node tools/build-data.mjs --check` 会因漂移退出非 0）。
+- `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（CRLF 工作区检出后可能误报，判断以 git blob 为准）。
 - 33 条 jsdom 回归测试与 49 条生成器离线测试（不联网）位于 `nov-oc/tests/`：`cd nov-oc && npm ci && npm test` 全绿（共 82 条）。
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
 
@@ -22,7 +22,7 @@
 - [x] P3 归档 `Nov.OC-Script`（已归档，保持 private，历史未改写）
 - [x] P4 添加 `.github/workflows/nov-oc-ci.yml`（工作流已入仓；`nov-oc tests` 设为 `main` 必需检查待 release PR 首次跑通后设置）
 - [x] P5 数据管线基建 PR：`data/policy.json` + 官方快照 + `tools/build-data.mjs` + 生成器离线测试
-- [ ] P6 数据刷新 PR：重新生成 `nov-oc/data.json`
+- [x] P6 用生成器重新生成 `nov-oc/data.json`（已合入 `dev`；对外发布随 `dev → main` release PR）
 - [ ] 之后：B 阶段（Action 自动提数据 PR）
 
 ## 已知缺口
