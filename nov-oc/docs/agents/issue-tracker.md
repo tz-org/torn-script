@@ -14,9 +14,19 @@
 - **统计未关闭的阻塞项**：`gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by`（只统计未关闭的阻塞项；0 表示可以开始）。`gh issue view <n> --json blockedBy` 也会列出已关闭的阻塞项，因此要过滤：`--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`。
 - **评论 issue**：`gh issue comment <number> --body "..."`
 - **应用 / 移除标签**：`gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **关闭**：先用 `gh issue comment <number> --body "..."` 发布说明，再运行 `gh issue close <number>`。对于已关闭的 issue，`gh issue close --comment` 会丢弃评论，但仍以 0 退出。
+- **关闭**：先用 `gh issue comment <number> --body "..."` 发布说明，再运行 `gh issue close <number>`。对于已关闭的 issue，`gh issue close --comment` 会丢弃评论，但仍以 0 退出。本项目的关闭时机见下文 **完成定义（DoD）与对外发布**。
 
 从 `git remote -v` 推断仓库——在克隆内运行时 `gh` 会自动这么做。只在用户自己的 repo 中创建 issue；每次会话首次运行 `gh issue create` 前，先用 `gh repo view --json nameWithOwner` 确认目标。
+
+## 完成定义（DoD）与对外发布
+
+本仓库采用「`dev` 集成分支 + 批次 release PR」模式：`main` 是对外发布通道（脚本经 jsDelivr `@main` 直接读取），`dev` 是集成分支。
+
+- **ticket 的 DoD**：实现已合入 `dev`，相关自动化测试/检查全绿，且验收标准中不涉及发布的条目全部满足。满足即评论说明交付提交与验证结果，然后关闭 issue。
+- **原生 blocked-by 只表达代码/交付依赖**：ticket 在 `dev` 完成并关闭后，依赖它的后续 ticket 随即解除阻塞，不需要等合入 `main`。
+- **对外发布**：整批（spec 或 milestone）在 `dev` 完成后，开 `dev → main` 的 release PR；正文用 `Closes #<spec>` 引用父 spec，并列出本批 ticket 与验证结果。父 spec / 发布跟踪 issue 保持 open 到 release PR 合入。
+- **不提前开 `dev → main` 的 draft PR**：公开仓库里 draft PR 同样对外可见，会暴露半成品。
+- **验收标准里的发布类条目**（如「经 PR 合入 `main`」）由 release PR 统一满足，不作为关闭 ticket 的前置条件。
 
 ## 把拉取请求作为分类入口
 
