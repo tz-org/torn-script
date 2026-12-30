@@ -7,7 +7,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 当前已存在：
 
 - `nov-oc.user.js`：脚本本体，保持固定文件名（jsDelivr `@updateURL`/`@downloadURL` 依赖）。
-- `data.json`：脚本读取的 **数据制品**；目前仍是旧快照，P6 起由 **生成器** 重新生成，不手工修改。
+- `data.json`：脚本读取的 **数据制品**；由 **生成器** 生成，不手工修改。
 - `docs/GLOSSARY.md`：领域术语表（OC、岗位、岗位 label、标准 OC 名、官方快照、权重、权重源、人工策略、数据制品、生成器、占位权重等）。
 - `docs/adr/`：架构决策记录，[ADR-0001](docs/adr/0001-data-upstream-and-authority.md)（数据上游与命名权威）、[ADR-0002](docs/adr/0002-policy-and-generated-data-split.md)（人工策略与生成制品分离）。
 - `docs/STATE.md`：当前状态、P1–P6 执行清单与已知缺口。
@@ -28,7 +28,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - 所有本项目内容只放在 `nov-oc/` 内；唯一例外是仓库根 `.github/workflows/nov-oc-ci.yml`（P4 新增，GitHub 强制位置）。
 - 日常改 `dev`，合入 `main` 一律走 PR；CI 工作流已入仓，`nov-oc tests` 作为 `main` 必需检查在 release PR 首次跑通后设置。
 - 改动前先读 `docs/GLOSSARY.md` 与相关的 `docs/adr/`，术语使用 GLOSSARY 的定义。
-- 数据更新：改 `data/policy.json` 或整体替换官方快照，运行 `node tools/build-data.mjs` 后提交 `data.json`，不要手改 `data.json`（生成器已落地；`data.json` 仍待 P6 用生成器刷新）。
+- 数据更新：改 `data/policy.json` 或整体替换官方快照，运行 `node tools/build-data.mjs` 后提交 `data.json`，不要手改 `data.json`。
 - 脚本本体改动沿用原版本策略：内部/数据变更不单独升 `@version`。
 
 ## 命令
