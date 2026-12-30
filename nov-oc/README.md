@@ -48,3 +48,8 @@ node tools/build-data.mjs --check   # 只取数校验并与已提交制品比对
 官方新增 OC 或调整岗位后，用新的 `/faction/crimes` 响应整体替换 `data/torn-organizedcrimes.json`，再运行 `node tools/build-data.mjs`；若权重源出现快照里没有的 OC，生成器会报错提示先更新快照（P5 落地后生效）。
 
 详见 `docs/` 与 ADR。
+
+## CI
+
+- 仓库根 `.github/workflows/nov-oc-ci.yml` 在指向 `main` 的 PR 上运行 job `nov-oc tests`：只有改动涉及 `nov-oc/` 时才 `npm ci && npm test`，无改动则跳过安装与测试但 job 仍报成功；`main` 的必需检查上下文为 `nov-oc tests`。
+- 多项目扩展约定：其他项目按同样的「项目前缀」模式各自新增 `.github/workflows/<项目>-ci.yml`，文件名、顶层 `name`、job 展示名都带项目前缀，互不覆盖；必需检查按 job 展示名配置。
