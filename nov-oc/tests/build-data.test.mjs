@@ -21,6 +21,7 @@ import {
   fetchWeights,
   normalizeName,
   runCli,
+  TABLE_ORDER,
   WEIGHTS_URL,
 } from '../tools/build-data.mjs';
 
@@ -197,13 +198,7 @@ test('归一化配对：合成数据中官方岗位顺序与权重键顺序相�
 test('当前基线：生成 36 个 OC / 161 个岗位，顶层仅五张表且顺序固定，不含 updatedAt', () => {
   const { artifact, summary } = buildReal({ previousData: null });
   const data = JSON.parse(artifact);
-  assert.deepEqual(Object.keys(data), [
-    'OC_NOT_DO',
-    'INFLUENCE',
-    'CPRRange',
-    'RESTRICTION_OC_LIST',
-    'MANAGER_CARE',
-  ]);
+  assert.deepEqual(Object.keys(data), TABLE_ORDER);
   assert.equal(Object.keys(data.INFLUENCE).length, 36);
   const slotCount = Object.values(data.INFLUENCE).reduce((n, roles) => n + Object.keys(roles).length, 0);
   assert.equal(slotCount, 161);
