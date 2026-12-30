@@ -1,0 +1,12 @@
+{
+  "name": "nov-oc",
+  "version": "1.6.11",
+  "private": true,
+  "description": "nov-oc 脚本的 jsdom 回归测试基建",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}
