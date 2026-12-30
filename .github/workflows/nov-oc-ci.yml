@@ -1,0 +1,61 @@
+name: nov-oc CI
+
+# 项目前缀约定：本仓库按项目分目录（nov-oc/ 及其后的其他项目）。每个项目各自维护
+# 一份 .github/workflows/<项目>-ci.yml，文件名、顶层 name、job 展示名都带项目前缀，
+# 彼此互不覆盖；.github/workflows/<项目>-ci.yml 是各项目在仓库根目录的唯一例外。
+# main 的必需状态检查按 job 展示名配置（本项目为 "nov-oc tests"）。
+#
+# 不使用 workflow 级 paths 过滤：其他项目的 PR 也要触发本工作流，无 nov-oc/ 改动时
+# 跳过安装与测试但 job 仍报成功，避免必需检查悬挂。
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: nov-oc tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changes under nov-oc/
+        id: changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "${BASE_REF}"
+          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD" -- nov-oc/)"
+          if [ -n "${changed}" ]; then
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+            echo "nov-oc/ has changes:"
+            echo "${changed}"
+          else
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+            echo "No changes under nov-oc/; skipping install and tests."
+          fi
+
+      - name: Setup Node.js
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nov-oc/package-lock.json
+
+      - name: Install dependencies
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: nov-oc
+        run: npm ci
+
+      - name: Run tests
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: nov-oc
+        run: npm test
