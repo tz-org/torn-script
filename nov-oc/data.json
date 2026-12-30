@@ -1,0 +1,777 @@
+{
+    "OC_NOT_DO": [
+        "Manifest Cruelty"
+    ],
+    "INFLUENCE": {
+        "Mob Mentality": {
+            "Looter #1": 33.96650646,
+            "Looter #2": 26.48850715,
+            "Looter #3": 18.36444021,
+            "Looter #4": 21.18054618
+        },
+        "Pet Project": {
+            "Kidnapper": 30.92676727,
+            "Muscle": 32.62884615,
+            "Picklock": 36.44438658
+        },
+        "Cash me if You Can": {
+            "Thief #1": 54.18134868,
+            "Thief #2": 28.04221236,
+            "Lookout": 17.77643896
+        },
+        "Best of the Lot": {
+            "Picklock": 20.73368395,
+            "Car Thief": 19.5328795,
+            "Muscle": 43.67657367,
+            "Imitator": 16.05686289
+        },
+        "Market Forces": {
+            "Enforcer": 29.4020952,
+            "Negotiator": 27.22899702,
+            "Lookout": 16.36647471,
+            "Arsonist": 4.456390991,
+            "Muscle": 22.54604208
+        },
+        "Smoke and Wing Mirrors": {
+            "Car Thief": 50.89511253,
+            "Imitator": 27.10752487,
+            "Hustler #1": 9.000400474,
+            "Hustler #2": 12.99696212
+        },
+        "Gaslight the Way": {
+            "Imitator #1": 9.394999578,
+            "Imitator #2": 27.46467248,
+            "Imitator #3": 41.32194207,
+            "Looter #1": 9.394999578,
+            "Looter #2": -0.0003562738035,
+            "Looter #3": 12.42374256
+        },
+        "Stage Fright": {
+            "Enforcer": 15.67090339,
+            "Muscle #1": 20.01365691,
+            "Muscle #2": 2.659259022,
+            "Muscle #3": 9.165081208,
+            "Lookout": 6.188888612,
+            "Sniper": 46.30221086
+        },
+        "Snow Blind": {
+            "Hustler": 48.40533937,
+            "Imitator": 34.56895649,
+            "Muscle #1": 8.512932288,
+            "Muscle #2": 8.512771845
+        },
+        "Plucking the Lotus Petal": {
+            "Robber #1": 14.0276820539427,
+            "Hustler": 14.3944940843949,
+            "Robber #2": 23.680942608167,
+            "Muscle": 47.8968812534953
+        },
+        "Leave No Trace": {
+            "Techie": 29.01099583,
+            "Negotiator": 34.1307307,
+            "Imitator": 36.85827347
+        },
+        "No Reserve": {
+            "Car Thief": 30.50667524,
+            "Techie": 38.37053402,
+            "Engineer": 31.12279075
+        },
+        "Counter Offer": {
+            "Robber": 35.94505104,
+            "Looter": 6.998750427,
+            "Hacker": 12.1275068,
+            "Picklock": 16.5353262,
+            "Engineer": 28.39336554
+        },
+        "Guardian Ángels": {
+            "Enforcer": 27.4043768611705,
+            "Hustler": 42.1025235181338,
+            "Engineer": 30.4930996201611
+        },
+        "Honey Trap": {
+            "Enforcer": 26.98428598,
+            "Muscle #1": 30.86556191,
+            "Muscle #2": 42.15015211
+        },
+        "Bidding War": {
+            "Robber #1": 7.100963041,
+            "Driver": 12.5356157,
+            "Robber #2": 22.87302433,
+            "Robber #3": 31.67051915,
+            "Bomber #1": 7.846987259,
+            "Bomber #2": 17.97289051
+        },
+        "Sneaky Git Grab": {
+            "Imitator": 17.5397561100076,
+            "Pickpocket": 50.831934101247,
+            "Hacker": 14.4817919815455,
+            "Techie": 17.1465178071997
+        },
+        "Blast from the Past": {
+            "Picklock #1": 10.84876785,
+            "Hacker": 12.05662038,
+            "Engineer": 24.0155975,
+            "Bomber": 15.61710346,
+            "Muscle": 34.58815764,
+            "Picklock #2": 2.873753178
+        },
+        "Break the Bank": {
+            "Robber": 12.69693448,
+            "Muscle #1": 13.51973049,
+            "Muscle #2": 10.10353513,
+            "Thief #1": 2.930695727,
+            "Muscle #3": 31.65263066,
+            "Thief #2": 29.09647352
+        },
+        "Stacking the Deck": {
+            "Cat Burglar": 23.43294188,
+            "Driver": 2.956670602,
+            "Hacker": 25.43825688,
+            "Imitator": 48.17213064
+        },
+        "Clinical Precision": {
+            "Imitator": 43.31533431,
+            "Cat Burglar": 18.93905648,
+            "Assassin": 16.0581518,
+            "Cleaner": 21.68745741
+        },
+        "Manifest Cruelty": {
+            "Hacker": 16.3200127306387,
+            "Interrogator": 23.4920993248875,
+            "Reviver": 46.274067707384,
+            "Cat Burglar": 13.9138202370896
+        },
+        "Ace in the Hole": {
+            "Imitator": 21.07540412,
+            "Muscle #1": 18.29831955,
+            "Muscle #2": 24.65084339,
+            "Hacker": 28.3434151,
+            "Driver": 7.632017841
+        },
+        "Gone Fission": {
+            "Hijacker": 24.9397487622235,
+            "Engineer": 15.5652325943118,
+            "Pickpocket": 16.5337780896534,
+            "Imitator": 24.9397487622235,
+            "Bomber": 18.0214917915876
+        },
+        "Crane Reaction": {
+            "Sniper": 40.7388685684112,
+            "Lookout": 16.6239609342554,
+            "Engineer": 8.28608791974474,
+            "Bomber": 15.8901690506963,
+            "Muscle #1": 10.6832941429748,
+            "Muscle #2": 7.77761938391738
+        },
+        "First Aid and Abet": {
+            "Picklock": 26.0403032479079,
+            "Decoy": 30.7307272740888,
+            "Pickpocket": 43.2289694780032
+        },
+        "Window of Opportunity": {
+            "Engineer": 14.553354872097,
+            "Looter #1": 19.5446974372135,
+            "Looter #2": 25.8023217627905,
+            "Muscle #1": 23.0868166388216,
+            "Muscle #2": 17.0128092890772
+        },
+        "Thou Shalt Not Steal": {
+            "Thief": 12.3966466861958,
+            "Pickpocket": 37.8568261979791,
+            "Picklock": 49.7465271158249
+        },
+        "Lock Stock": {
+            "Assassin": 38.5869879962739,
+            "Hacker": 15.3493389558161,
+            "Muscle #1": 10.5578115506293,
+            "Muscle #2": 10.5578115506293,
+            "Smuggler": 24.9480499466512
+        },
+        "Hostile Takeover": {
+            "Hacker": 10.2648823292959,
+            "Engineer": 20.0236630742277,
+            "Cat Burglar": 17.0305496355734,
+            "Kidnapper": 12.7664181538251,
+            "Negotiator": 25.2868010102312,
+            "Muscle": 14.6276857968464
+        },
+        "Cleared for Takeoff": {
+            "Assassion": 18.1558037575935,
+            "Imitator": 24.9390076677148,
+            "Interrogator": 25.1839162073927,
+            "Lookout": 8.37279896010609,
+            "Pickpocket": 12.0320383498446,
+            "Techie": 11.3164350573481
+        },
+        "Ship Happens": {
+            "Engineer": 13.3450564176806,
+            "Assassin": 31.268710977282,
+            "Hustler": 19.6867702997033,
+            "Spy": 25.4197793465203,
+            "Interrogator": 10.2796829588137
+        },
+        "Disorderly Conduct": {
+            "Vandal": 0,
+            "Arsonist": 0,
+            "Muscle": 0,
+            "Looter": 0
+        },
+        "Dish It Out": {
+            "Assassin": 37.3380808914086,
+            "Muscle": 25.2438176340355,
+            "Saboteur #1": 14.6392236698995,
+            "Saboteur #2": 8.91174705759053,
+            "Engineer": 13.8671307470656
+        }
+    },
+    "CPRRange": {
+        "Blast from the Past": {
+            "Picklock #1": {
+                "greenRange": [
+                    60,
+                    65
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Hacker": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    65
+                ]
+            },
+            "Engineer": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    65
+                ]
+            },
+            "Bomber": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    65
+                ]
+            },
+            "Muscle": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    65
+                ]
+            },
+            "Picklock #2": {
+                "greenRange": [
+                    58,
+                    65
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            }
+        },
+        "Clinical Precision": {
+            "Imitator": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Cat Burglar": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Assassin": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Cleaner": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            }
+        },
+        "Break the Bank": {
+            "Robber": {
+                "greenRange": [
+                    67,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    67
+                ]
+            },
+            "Muscle #1": {
+                "greenRange": [
+                    67,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    67
+                ]
+            },
+            "Muscle #2": {
+                "greenRange": [
+                    65,
+                    67
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Thief #1": {
+                "greenRange": [
+                    65,
+                    67
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Muscle #3": {
+                "greenRange": [
+                    67,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    67
+                ]
+            },
+            "Thief #2": {
+                "greenRange": [
+                    67,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    67
+                ]
+            }
+        },
+        "Window of Opportunity": {
+            "Engineer": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Looter #1": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Looter #2": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Muscle #1": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Muscle #2": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            }
+        },
+        "Stacking the Deck": {
+            "Cat Burglar": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Driver": {
+                "greenRange": [
+                    60,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Hacker": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Imitator": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            }
+        },
+        "Lock Stock": {
+            "Assassin": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Hacker": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Muscle #1": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Muscle #2": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Smuggler": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            }
+        },
+        "Ace in the Hole": {
+            "Imitator": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Muscle #1": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Muscle #2": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Hacker": {
+                "greenRange": [
+                    65,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            },
+            "Driver": {
+                "greenRange": [
+                    60,
+                    100
+                ],
+                "yellowRange": [
+                    0,
+                    0
+                ]
+            }
+        },
+        "Hostile Takeover": {
+            "Hacker": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Engineer": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Cat Burglar": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Kidnapper": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Negotiator": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            },
+            "Muscle": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    65,
+                    100
+                ]
+            }
+        },
+        "Cleared for Takeoff": {
+            "Assassin": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Imitator": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Interrogator": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Lookout": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Pickpocket": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Techie": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            }
+        },
+        "Ship Happens": {
+            "Engineer": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Assassin": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Hustler": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Spy": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            },
+            "Interrogator": {
+                "greenRange": [
+                    100,
+                    100
+                ],
+                "yellowRange": [
+                    60,
+                    100
+                ]
+            }
+        }
+    },
+    "RESTRICTION_OC_LIST": [],
+    "MANAGER_CARE": [
+        "Break the Bank",
+        "Stacking the Deck",
+        "Lock Stock",
+        "Ace in the Hole"
+    ],
+    "updatedAt": 1798626364268
+}
