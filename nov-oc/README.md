@@ -13,14 +13,14 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - `docs/STATE.md`：当前状态、P1–P6 执行清单与已知缺口。
 - `docs/1.7/`：1.7 历史需求文档（[文件1-功能需求文档](docs/1.7/文件1-功能需求文档.md)、[文件2-优化建议文档](docs/1.7/文件2-优化建议文档.md)、[文件3-后续工作计划文档](docs/1.7/文件3-后续工作计划文档.md)）及 `界面元素参考/` 下的两份页面存档。属历史资料，与现行决策冲突处以 `docs/adr/` 为准；`文件3` 中的 `file:///...1.6.5.user.js#L...` 链接指向旧版脚本的本地绝对路径，仅作历史留档。
 - `docs/agents/`：Agent 工作约定（issue 跟踪、分类标签、领域文档）。
+- `tests/`：jsdom 回归测试（33 条，`tests/harness.js`、`tests/oc.test.js`、`tests/fixtures/oc-page.html`）。
+- `package.json` / `package-lock.json`：仅测试期依赖（jsdom），提供 `npm ci` / `npm test`。
 
-目标形态（P2/P5 落地后新增，当前尚不存在）：
+目标形态（P5 落地后新增，当前尚不存在）：
 
 - `data/policy.json`：**人工策略**（`OC_NOT_DO`、`CPRRange`、`RESTRICTION_OC_LIST`、`MANAGER_CARE`），唯一手工数据源。
 - `data/torn-organizedcrimes.json`：**官方快照**（Torn 官方 `/faction/crimes` 响应），**标准 OC 名** 与 **岗位 label** 的命名权威。
-- `tools/build-data.mjs`：**生成器**。
-- `tests/`：jsdom 回归测试与生成器离线测试。
-- `package.json` / `package-lock.json`：仅测试期依赖（jsdom），提供 `npm ci` / `npm test`。
+- `tools/build-data.mjs`：**生成器**；其离线测试加入 `tests/`。
 
 ## 开发约定
 
@@ -30,17 +30,20 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - 数据更新：改 `data/policy.json` 或整体替换官方快照，运行生成器后提交 `data.json`，不要手改 `data.json`（P5/P6 落地后生效）。
 - 脚本本体改动沿用原版本策略：内部/数据变更不单独升 `@version`。
 
-## 命令（占位，P2/P5 落地后生效）
+## 命令
 
 ```bash
 cd nov-oc
 npm ci                              # 安装测试期依赖（仅 jsdom）
-npm test                            # jsdom 回归测试 + 生成器离线测试
+npm test                            # 运行 jsdom 回归测试（当前 33 条）
+```
+
+生成器命令占位（P5 落地后生效）：
+
+```bash
 node tools/build-data.mjs           # 拉取权重、校验并生成 data.json
 node tools/build-data.mjs --check   # 只取数校验并与已提交制品比对，不写文件
 ```
-
-当前仓库尚无 `package.json` 与 `tools/`，以上命令暂不可运行。
 
 官方新增 OC 或调整岗位后，用新的 `/faction/crimes` 响应整体替换 `data/torn-organizedcrimes.json`，再运行 `node tools/build-data.mjs`；若权重源出现快照里没有的 OC，生成器会报错提示先更新快照（P5 落地后生效）。
 
