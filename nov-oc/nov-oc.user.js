@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         托恩帮派犯罪简化显示 - Nov专供
 // @namespace    http://tampermonkey.net/
-// @version      1.6.10
+// @version      1.6.11
 // @description  优化 Torn 派系犯罪卡片的显示效果，替换为简洁单行信息，并新增排序与Join按钮屏蔽功能
 // @author       htys Ziyee(Deepseek|Minimax)
 // @match        https://www.torn.com/factions.php?step=your*
@@ -261,6 +261,7 @@
     }
 
     container.innerHTML = innerHTML;
+    container.title = "点击手动同步数据";
     container.style.cursor = "pointer";
     container.onclick = onManualSyncClick;
     container.style.display = "flex";
@@ -271,6 +272,7 @@
     container.style.background = "#c92a2a";
     const text = usingOldData ? "失败 · 当前使用旧数据" : "失败";
     container.innerHTML = `<span class="novoc-status-text">${text}</span>`;
+    container.title = "点击手动同步数据";
     container.style.cursor = "pointer";
     container.onclick = onManualSyncClick;
     container.style.display = "flex";
@@ -306,13 +308,30 @@
       syncCooldown = false;
     }, 500);
 
+    console.log(`[数据] 手动同步开始: ${DATA_CONFIG.url}`);
     removeAllMessages();
     showLoadingMessage();
 
+    const startedAt = Date.now();
+    let success = false;
     try {
       await fetchAllData();
-      showSuccessMessage(true);
+      success = true;
     } catch (error) {
+      success = false;
+    }
+
+    // 保证「加载中...」至少可见一小段时间：CDN 秒回时用户否则会以为点击无效
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < 600) {
+      await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
+    }
+
+    if (success) {
+      console.log("[数据] 手动同步成功");
+      showSuccessMessage(true);
+    } else {
+      console.error("[数据] 手动同步失败");
       showFetchFailureMessage();
     }
 
@@ -467,6 +486,7 @@
     const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
     if (days > 0) return `${days}天${hours}小时前`;
     if (hours > 0) return `${hours}小时前`;
+    if (diff < 60 * 1000) return "刚刚";
     const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
     return `${minutes}分钟前`;
   }
