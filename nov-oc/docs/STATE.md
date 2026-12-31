@@ -1,19 +1,22 @@
 # nov-oc 状态
 
-更新：2026-12-31
+更新：2027-01-01
 
 ## 已定决策
 
 - [ADR-0001](adr/0001-data-upstream-and-authority.md)：数据上游用 Torn 官方快照定名（OC 名 + 岗位 label），TornProbability `GetRoleWeights` 定权重，飞书退役。
 - [ADR-0002](adr/0002-policy-and-generated-data-split.md)：人工策略单独放 `nov-oc/data/policy.json`，`nov-oc/data.json` 只由 `nov-oc/tools/build-data.mjs` 写入。
+- [ADR-0003](adr/0003-unified-rules-and-modular-source.md)：业务规则统一到单一规则配置 + 纯判定函数，脚本源码拆分到 `src/` 并由零依赖构建产出 `nov-oc.user.js`；规则口径见 [docs/RULES.md](RULES.md)。
+- [ADR-0004](adr/0004-remove-manager-mode.md)：管理员模式与 `MANAGER_CARE` 全链路移除，数据制品由五张表变四张表。
 
 ## 当前状态（P1–P6 已随 release PR #13 合入 `main`，版本 1.6.12）
 
 - 生产脚本：`nov-oc/nov-oc.user.js`，版本 1.6.12，读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
-- 数据管线已落地：人工策略 `nov-oc/data/policy.json`（四张表，从旧 `data.json` 原样迁移）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
+- 数据管线已落地：人工策略 `nov-oc/data/policy.json`（四张表，从旧 `data.json` 原样迁移；`MANAGER_CARE` 待阶段 3 随 ADR-0004 移除）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
 - 33 条 jsdom 回归测试与 50 条生成器离线测试（不联网）位于 `nov-oc/tests/`：`cd nov-oc && npm ci && npm test` 全绿（共 83 条）。
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
+- **规则重构已完成 grilling 并落文档（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004，术语表同步更新；**代码尚未开始改动**——`nov-oc.user.js` 仍是 1.6.12 单文件，`data/policy.json` 与 `data.json` 仍含 `MANAGER_CARE`，`docs/RULES.md` 第 11 节的可见变化均未生效。
 
 ## 执行清单
 
@@ -24,6 +27,14 @@
 - [x] P5 数据管线基建 PR：`data/policy.json` + 官方快照 + `tools/build-data.mjs` + 生成器离线测试
 - [x] P6 用生成器重新生成 `nov-oc/data.json`（已合入 `dev`；对外发布随 `dev → main` release PR）
 - [ ] 之后：B 阶段（Action 自动提数据 PR）
+
+## 规则重构执行清单（grilling 已定稿）
+
+- [x] 阶段 0 规则梳理与 grilling：核实 1.6.12 规则分叉与 1.6.5 管理员模式历史，确认统一口径并写入 `docs/RULES.md`、ADR-0003/0004、GLOSSARY/STATE
+- [ ] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试
+- [ ] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化
+- [ ] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定；脚本表注册改四张表；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
+- [ ] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景
 
 ## 已知缺口
 
