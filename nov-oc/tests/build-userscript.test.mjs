@@ -144,6 +144,14 @@ test('构建：相同源码两次构建逐字节一致（确定性、LF、末尾
   assert.ok(script.includes('  const a = 1;\n  const b = 2;\n'));
   assert.ok(!script.includes('\r'));
   assert.ok(!script.includes('\uFEFF'));
+
+  // 孤立 CR 也归一为 LF
+  const crProject = createProject({
+    fragments: { [SOURCE_ORDER[0]]: '  const c = 3;\r  const d = 4;\r' },
+  });
+  const crScript = await buildUserscript({ rootDir: crProject.root });
+  assert.ok(crScript.includes('  const c = 3;\n  const d = 4;\n'));
+  assert.ok(!crScript.includes('\r'));
 });
 
 test('CLI：默认模式写入 nov-oc.user.js，再次运行幂等且无临时文件残留', async () => {
@@ -218,6 +226,16 @@ test('CLI：源码缺失时构建失败退出非 0，不创建产物', async () 
   assert.ok(stderr.includes('01-rules.js'));
   assert.ok(!fs.existsSync(project.targetPath));
   assertNoTempFiles(project.root);
+});
+
+test('CLI：src 存在未纳入 SOURCE_ORDER 的文件时构建失败，不静默漏掉', async () => {
+  const project = createProject();
+  fs.writeFileSync(path.join(project.srcPath, '99-extra.js'), '  const extra = 1;\n', 'utf8');
+  const { code, stderr } = await runInProcess(project.root, []);
+  assert.equal(code, 1);
+  assert.ok(stderr.includes('未纳入 SOURCE_ORDER'));
+  assert.ok(stderr.includes('99-extra.js'));
+  assert.ok(!fs.existsSync(project.targetPath));
 });
 
 test('CLI：未知参数退出 2；--help 退出 0', async () => {

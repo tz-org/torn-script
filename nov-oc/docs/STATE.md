@@ -16,7 +16,7 @@
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
 - 33 条 jsdom 回归测试与 50 条生成器离线测试（不联网）位于 `nov-oc/tests/`：`cd nov-oc && npm ci && npm test` 全绿（共 83 条）。
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
-- **规则重构已完成 grilling 并落文档（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004，术语表同步更新；**代码尚未开始改动**——`nov-oc.user.js` 仍是 1.6.12 单文件，`data/policy.json` 与 `data.json` 仍含 `MANAGER_CARE`，`docs/RULES.md` 第 11 节的可见变化均未生效。
+- **规则重构阶段 1 进行中（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）已按 1.6.12 原样迁移落地，脚本行为仍与 1.6.12 一致。规则层重写（#16/#17）、数据层四表化（#19）与组件重构仍待实施——`data/policy.json` 与 `data.json` 仍含 `MANAGER_CARE`，`docs/RULES.md` 第 11 节的可见变化均未生效。
 
 ## 执行清单
 
@@ -31,7 +31,7 @@
 ## 规则重构执行清单（grilling 已定稿）
 
 - [x] 阶段 0 规则梳理与 grilling：核实 1.6.12 规则分叉与 1.6.5 管理员模式历史，确认统一口径并写入 `docs/RULES.md`、ADR-0003/0004、GLOSSARY/STATE
-- [ ] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试
+- [ ] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿（已完成，见 #15）；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试
 - [ ] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化
 - [ ] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定；脚本表注册改四张表；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
 - [ ] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景

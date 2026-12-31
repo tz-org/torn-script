@@ -31,7 +31,10 @@
 │   │       ├── triage-labels.md
 │   │       └── domain.md
 │   ├── data.json
-│   └── nov-oc.user.js
+│   ├── src/                         ← 用户脚本分层源码（由构建拼回单文件）
+│   ├── tools/                       ← 用户脚本构建器与数据生成器
+│   ├── tests/                       ← 离线回归测试
+│   └── nov-oc.user.js               ← 构建产物
 └── .github/workflows/nov-oc-ci.yml   ← 唯一根目录例外
 ```
 

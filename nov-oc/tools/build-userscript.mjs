@@ -55,7 +55,7 @@ function stripBom(text) {
 }
 
 function normalizeEol(text) {
-  return text.replace(/\r\n/g, '\n');
+  return text.replace(/\r\n?/g, '\n');
 }
 
 /**
@@ -125,6 +125,19 @@ async function readSourceFragment(rootDir, name) {
  */
 export async function buildUserscript({ rootDir = DEFAULT_ROOT_DIR } = {}) {
   const version = await readVersion(rootDir);
+  const sourceDir = path.join(rootDir, SOURCE_DIR);
+  let entries;
+  try {
+    entries = await fsp.readdir(sourceDir);
+  } catch (error) {
+    fail(`读取源码目录失败（${sourceDir}）：${error.message}`);
+  }
+  const unexpected = entries
+    .filter((name) => name.endsWith('.js') && !SOURCE_ORDER.includes(name))
+    .sort();
+  if (unexpected.length > 0) {
+    fail(`src 存在未纳入 SOURCE_ORDER 的源码文件：${unexpected.join('、')}`);
+  }
   const fragments = [];
   for (const name of SOURCE_ORDER) {
     fragments.push(await readSourceFragment(rootDir, name));
