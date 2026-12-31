@@ -9,7 +9,7 @@
 
 ## 当前状态（P1–P6 已入仓，待 release PR 合入 `main`）
 
-- 生产脚本：`nov-oc/nov-oc.user.js`，版本 1.6.11，读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
+- 生产脚本：`nov-oc/nov-oc.user.js`，版本 1.6.12，读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
 - 数据管线已落地：人工策略 `nov-oc/data/policy.json`（四张表，从旧 `data.json` 原样迁移）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
 - 33 条 jsdom 回归测试与 50 条生成器离线测试（不联网）位于 `nov-oc/tests/`：`cd nov-oc && npm ci && npm test` 全绿（共 83 条）。

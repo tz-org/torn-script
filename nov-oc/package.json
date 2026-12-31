@@ -1,6 +1,6 @@
 {
   "name": "nov-oc",
-  "version": "1.6.11",
+  "version": "1.6.12",
   "private": true,
   "description": "nov-oc 脚本的离线回归测试基建（jsdom 与数据生成器测试）",
   "scripts": {
