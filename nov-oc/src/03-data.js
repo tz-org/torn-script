@@ -125,29 +125,50 @@
     GM_setValue(GM_STORAGE_KEYS.LAST_UPDATE, Date.now());
   }
 
+  // 主表全空判定：gatesDefault 三张主数据表（OC_NOT_DO / INFLUENCE / CPRRange）
+  // 全部无条目即视为降级载荷（如生成器异常产出的空制品）。与 applyDefaultData
+  // 的兜底判定共用 gatesDefault 标记。
+  function isMainTablesEmpty(stored) {
+    return stored
+      .filter(({ table }) => table.gatesDefault)
+      .every(({ table, data }) => tableCount(table, data) === 0);
+  }
+
   // 拉取 + 校验 + 存储的同步编排：任何一步失败都抛错，由调用方决定提示文案。
+  // 主表全空的降级载荷视同失败（#19 字面口径）：不写存储、不刷新 LAST_UPDATE，
+  // 旧缓存原样保留（有旧缓存用旧值；无旧缓存时由加载侧回落空默认值）。
+  // 提示走既有失败路径（「失败 · 当前使用旧数据」）；主表持续为空期间时间戳
+  // 不刷新，每次页面加载会重新拉取，上游修复后自然恢复。
   async function fetchAllData() {
     if (isDebugMode) console.log("[数据] 开始获取远程数据...");
 
+    let stored;
     try {
       const payload = await fetchRemoteData();
-      const stored = validatePayload(payload);
-      storePayload(stored);
-
-      if (isDebugMode) {
-        console.log(`[数据] 数据获取成功!`);
-        for (const { table, data } of stored) {
-          console.log(
-            `[数据]   - ${table.key}: ${tableCount(table, data)} ${
-              isListTable(table) ? "条" : "个OC"
-            }`,
-          );
-        }
-        console.log(`[数据]   - 更新时间: ${new Date().toLocaleString()}`);
-      }
+      stored = validatePayload(payload);
     } catch (error) {
       console.error("[数据] 数据获取失败:", error);
       throw error;
+    }
+
+    if (isMainTablesEmpty(stored)) {
+      if (isDebugMode)
+        console.log("[数据] 远程主表全空，跳过写入，保留本地旧缓存");
+      throw new Error("Remote payload has empty main tables");
+    }
+
+    storePayload(stored);
+
+    if (isDebugMode) {
+      console.log(`[数据] 数据获取成功!`);
+      for (const { table, data } of stored) {
+        console.log(
+          `[数据]   - ${table.key}: ${tableCount(table, data)} ${
+            isListTable(table) ? "条" : "个OC"
+          }`,
+        );
+      }
+      console.log(`[数据]   - 更新时间: ${new Date().toLocaleString()}`);
     }
   }
 

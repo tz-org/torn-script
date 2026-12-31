@@ -390,6 +390,52 @@ test('缓存过期拉取失败：状态区提示当前使用旧数据', async ()
   close();
 });
 
+test('降级载荷：主表全空不写存储不刷新时间戳，保留旧缓存与旧权重', async () => {
+  // (c)-1 字面口径：三张主表（gatesDefault）全空的合法形状载荷视同失败，
+  // 不写存储不刷时间戳，有旧缓存继续用旧值。
+  const staleTs = Date.now() - 2 * 60 * 60 * 1000;
+  const oldInfluence = { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } };
+  const { store, document: doc, errors, close } = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: oldInfluence,
+      [STORAGE_KEYS.LAST_UPDATE]: staleTs,
+    },
+    // 主表全空 + 限制表非空：形状合法但主表全空的降级载荷
+    data: payload({ RESTRICTION_OC_LIST: ['Manifest Cruelty'] }),
+  });
+
+  assert.deepEqual(errors, [], '降级载荷走失败提示路径，不产生脚本错误');
+  assert.deepEqual(store[STORAGE_KEYS.INFLUENCE], oldInfluence, '旧缓存应保留');
+  assert.equal(store[STORAGE_KEYS.LAST_UPDATE], staleTs, '时间戳不应刷新');
+  assert.equal(thiefBadge(doc).textContent, '88', '角标应反映旧缓存权重');
+  const text = doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent;
+  assert.match(text || '', /旧数据/, '状态条应提示当前使用旧数据');
+  close();
+});
+
+test('降级载荷：无旧缓存时不写任何表键，运行时回落空默认值', async () => {
+  const { store, document: doc, close } = await loadOC({
+    cache: null,
+    data: payload(), // 四表全空
+  });
+
+  for (const key of TABLE_KEYS) {
+    assert.equal(store[STORAGE_KEYS[key]], undefined, `${key} 不应写入存储`);
+  }
+  assert.equal(store[STORAGE_KEYS.LAST_UPDATE], undefined, '时间戳不应写入');
+  assert.equal(
+    thiefBadge(doc).textContent,
+    '0',
+    '无数据时角标按 0 显示（运行时为空默认值）',
+  );
+  assert.match(
+    doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent || '',
+    /失败/,
+    '降级载荷应走失败提示',
+  );
+  close();
+});
+
 test('缓存过期拉取成功：新数据覆盖存储并刷新时间戳', async () => {
   const staleTs = Date.now() - 2 * 60 * 60 * 1000;
   const { store, document: doc, errors, close } = await loadOC({
@@ -531,7 +577,12 @@ test('静态数据拉取：单一 GET 取回整包数据制品，四张表一次
 test('新旧制品兼容：旧五表制品含 MANAGER_CARE 时正常加载并整包忽略该键，旧 GM 键不读取', async () => {
   // 旧制品（阶段 3 生成器改造前）：四张必需表 + 多出的 MANAGER_CARE 键（含数据）。
   // 校验只看四张必需表：多出的键被忽略而非整包拒绝。
-  const legacyArtifact = payload({ MANAGER_CARE: [BREAK_THE_BANK] });
+  // 注：INFLUENCE 给一条无关 OC 的数据，避免主表全空被判为降级载荷
+  // （主表全空的口径见「降级载荷」用例）；BREAK_THE_BANK 无权重，角标仍按 0 显示。
+  const legacyArtifact = payload({
+    INFLUENCE: { 'Unrelated Crime': { [THIEF_SLOT]: 20 } },
+    MANAGER_CARE: [BREAK_THE_BANK],
+  });
 
   // 只读包装 GM_getValue 记录读取的键，观测「旧 GM 键不再读取」。
   const readKeys = [];
