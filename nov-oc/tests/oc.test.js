@@ -1061,6 +1061,94 @@ test('限制名单 OC 有真实成员：角标/按钮/排序均不判为不参�
   noMembers.close();
 });
 
+test('限制名单 OC 缺槽位容器：保持不排除，覆盖层/排序与排除场景区分', async () => {
+  // (c)-3 回归：judgeExclusion 的「缺槽位容器保持不排除」分支此前只有纯函数
+  // 单测，缺 jsdom 端到端。对照场景（有容器无成员 → 排除置底）见上方
+  // 「统一判定：带前后缀页面名的限制名单（无成员）OC」用例。
+  const noContainer = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.RESTRICTION_OC_LIST]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      window.document.querySelectorAll('[data-oc-id]').forEach((card) => {
+        const el = card.querySelector('.panelTitle___aAp8m');
+        if (!el || el.textContent.trim() !== BREAK_THE_BANK) return;
+        // 整个 notOpening 容器移除：缺槽位容器场景
+        card
+          .querySelectorAll('.notOpening___AAAAm, .notOpening____hcIm')
+          .forEach((container) => container.remove());
+      });
+    },
+  });
+  const cards = [...noContainer.document.querySelectorAll('[data-oc-id]')].filter(
+    (c) => crimeName(c) === BREAK_THE_BANK,
+  );
+  assert.equal(cards.length, 5, '快照应含 5 张 Break the Bank 卡片');
+
+  for (const card of cards) {
+    assert.ok(
+      card.querySelector('[data-oc-overlay]'),
+      '缺槽位容器的卡片仍应创建覆盖层',
+    );
+    assert.equal(
+      card.querySelector('[data-oc-overlay] span[title="该OC被标记为不参与"]'),
+      null,
+      '缺槽位容器时覆盖层不应提示「这个OC不做」（保持不排除）',
+    );
+  }
+
+  // 对照：有容器但无真实成员 → 必须显示排除块。证明上面的「无排除块」
+  // 断言并非空转（该场景下卡片位置本身无法区分排除与否：无容器卡合法地
+  // 落在普通组，与排除置底同样处于尾部）。
+  const control = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.RESTRICTION_OC_LIST]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      window.document.querySelectorAll('[data-oc-id]').forEach((card) => {
+        const el = card.querySelector('.panelTitle___aAp8m');
+        if (!el || el.textContent.trim() !== BREAK_THE_BANK) return;
+        card
+          .querySelectorAll('.notOpening___AAAAm .validSlot___QOdxL')
+          .forEach((slot) => slot.classList.remove('validSlot___QOdxL'));
+      });
+    },
+  });
+  const controlCards = [...control.document.querySelectorAll('[data-oc-id]')].filter(
+    (c) => crimeName(c) === BREAK_THE_BANK,
+  );
+  assert.ok(
+    controlCards.every((c) =>
+      c.querySelector('[data-oc-overlay] span[title="该OC被标记为不参与"]'),
+    ),
+    '对照：有容器无成员的限制名单 OC 应显示排除块',
+  );
+  noContainer.close();
+  control.close();
+});
+
+test('fixture 不变量：每张卡片恰好一个 notOpening 容器', async () => {
+  // readCardFacts 的容器单读与排除判定（hasRealMember 取首个容器）都依赖
+  // 「每卡恰好一个 notOpening 容器」的 DOM 不变量（02-facts.js 注释声明）。
+  // 用快照夹具把不变量钉住：Torn 改版破坏假设时此处先红。
+  const { document: doc, close } = await loadOC();
+  const cards = [...doc.querySelectorAll('[data-oc-id]')];
+  assert.equal(cards.length, 18, '快照应含 18 张卡片');
+  for (const card of cards) {
+    const containers = card.querySelectorAll(
+      '.notOpening___AAAAm, .notOpening____hcIm',
+    );
+    assert.equal(
+      containers.length,
+      1,
+      `卡片 ${card.dataset.ocId} 应恰好有一个 notOpening 容器`,
+    );
+  }
+  close();
+});
+
 test('缓存失败提示：仅非 INFLUENCE 表有旧数据时也应提示「当前使用旧数据」', async () => {
   const { document: doc, close } = await loadOC({
     cache: {
