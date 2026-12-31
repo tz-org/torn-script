@@ -124,9 +124,8 @@
   //  * @param {Element} card - 犯罪卡片元素
   //  */
   function applyPlanningIconCheck(card) {
-    const currentTab = getCurrentTab();
-    // Completed页签不进行红字判定
-    if (currentTab === "completed") return;
+    // 排班页签矩阵：Completed 不做红字；Planning/Recruiting/Unknown 均红字
+    if (!judgePlanningEffects(getCurrentTab()).redText) return;
 
     const wrappers = card.querySelectorAll(
       SEL.jobWrapper,

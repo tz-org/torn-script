@@ -1554,6 +1554,186 @@ async function loadStrokeScenario({ playerCPR, idleDays }) {
   return { strokes, close: scenario.close };
 }
 
+// ==================== 规则层（二）：排班矩阵与排序 ====================
+
+// 排序后的卡片顺序 seam：整脚本执行并完成 rAF 重排后的 data-oc-id 序列
+const cardOrder = (doc) =>
+  [...doc.querySelectorAll('[data-oc-id]')].map((c) => c.dataset.ocId);
+
+// 把卡片状态改为「等玩家」
+const markWaitingPlayer = (card) => {
+  card
+    .querySelector('.iconContainer___FDRP9')
+    .setAttribute('aria-label', 'member unavailable');
+};
+
+// 切换激活页签：找不到目标页签时移除全部激活标记（getCurrentTab → unknown）
+const activateTab = (window, tabName) => {
+  const doc = window.document;
+  doc.querySelector('.button___IkaYH.active___T7KUU')?.classList.remove('active___T7KUU');
+  const target = [...doc.querySelectorAll('.button___IkaYH')].find((b) =>
+    b.querySelector('.tabName___ETb5E')?.textContent.trim() === tabName,
+  );
+  if (target) target.classList.add('active___T7KUU');
+};
+
+test('排序：非排除的等玩家卡置顶（紧随排班异常之后，本场景无异常卡）', async () => {
+  let targetId;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) !== BREAK_THE_BANK,
+      );
+      assert.ok(card, '快照应含非名单卡片');
+      targetId = card.dataset.ocId;
+      markWaitingPlayer(card);
+    },
+  });
+  assert.equal(cardOrder(doc)[0], targetId, '等玩家卡应排在首位（Recruiting 页签无异常置顶）');
+  close();
+});
+
+test('排序：Unknown 页签保留排班红字但不触发异常置顶', async () => {
+  // 让目标卡成为唯一的排班异常卡：目标槽位移除 planning 图标，
+  // 其余卡的「无 planning 有成员」槽位补上 planning 图标。
+  let targetId, targetTitle;
+  const setupUniqueAnomaly = (window) => {
+    const wdoc = window.document;
+    const cards = [...wdoc.querySelectorAll('[data-oc-id]')];
+    const target = cards[0];
+    targetId = target.dataset.ocId;
+    const wrapper = [...target.querySelectorAll('.wrapper___oNsT_')].find(
+      (w) =>
+        w.querySelector('.slotIcon___GXhNz')?.querySelector('.planning___ZQceC') &&
+        w.querySelector('.slotBody___n3Kla')?.matches('.validSlot___QOdxL'),
+    );
+    assert.ok(wrapper, '目标卡应含 planning 中且有成员的槽位');
+    wrapper.querySelector('.planning___ZQceC').remove();
+    targetTitle = wrapper.querySelector('.title___cCGsf');
+    cards.forEach((card) => {
+      if (card === target) return;
+      card.querySelectorAll('.wrapper___oNsT_').forEach((w) => {
+        const icon = w.querySelector('.slotIcon___GXhNz');
+        const body = w.querySelector('.slotBody___n3Kla');
+        if (
+          icon &&
+          body?.matches('.validSlot___QOdxL') &&
+          !icon.querySelector('.planning___ZQceC')
+        ) {
+          const planning = wdoc.createElement('div');
+          planning.className = 'planning___ZQceC';
+          icon.appendChild(planning);
+        }
+      });
+    });
+  };
+
+  // Recruiting 基线：唯一异常卡也不置顶
+  const baseline = await loadOC({ beforeEval: setupUniqueAnomaly });
+  const baselineOrder = cardOrder(baseline.document);
+  const targetTitleEl = baseline.document.querySelector(`[data-oc-id="${targetId}"] .title___cCGsf`);
+  assert.equal(targetTitleEl.style.color, 'rgb(255, 0, 0)', 'Recruiting 页签异常岗位标题应标红');
+  baseline.close();
+
+  // Unknown 页签：红字保留，但不置顶，顺序与 Recruiting 基线完全一致
+  const unknown = await loadOC({
+    beforeEval(window) {
+      setupUniqueAnomaly(window);
+      activateTab(window, 'NoSuchTab');
+    },
+  });
+  assert.deepEqual(cardOrder(unknown.document), baselineOrder, 'Unknown 页签不应触发异常置顶');
+  const unknownTitle = unknown.document.querySelector(`[data-oc-id="${targetId}"] .title___cCGsf`);
+  assert.equal(unknownTitle.style.color, 'rgb(255, 0, 0)', 'Unknown 页签异常岗位标题应保留红字');
+  unknown.close();
+
+  // 对照：Planning 页签同场景置顶生效
+  const planning = await loadOC({
+    beforeEval(window) {
+      setupUniqueAnomaly(window);
+      activateTab(window, 'Planning');
+    },
+  });
+  assert.equal(cardOrder(planning.document)[0], targetId, 'Planning 页签异常卡应置顶');
+  planning.close();
+});
+
+test('排序：排除名单卡即使同时等玩家也置底', async () => {
+  let excludedId, waitingId;
+  const { document: doc, close } = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.OC_NOT_DO]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      const cards = [...window.document.querySelectorAll('[data-oc-id]')];
+      const excluded = cards.find((c) => crimeName(c) === BREAK_THE_BANK);
+      const waiting = cards.find((c) => crimeName(c) !== BREAK_THE_BANK);
+      assert.ok(excluded && waiting, '快照应同时含名单卡与非名单卡');
+      excludedId = excluded.dataset.ocId;
+      waitingId = waiting.dataset.ocId;
+      markWaitingPlayer(excluded);
+      markWaitingPlayer(waiting);
+    },
+  });
+  const order = cardOrder(doc);
+  assert.equal(order[0], waitingId, '非排除的等玩家卡应置顶');
+  const btbIds = order.filter((id) => {
+    const card = doc.querySelector(`[data-oc-id="${id}"]`);
+    return crimeName(card) === BREAK_THE_BANK;
+  });
+  assert.ok(
+    btbIds.every((id) => order.indexOf(id) >= order.length - btbIds.length),
+    '不参与名单卡（含等玩家的那张）应全部置底',
+  );
+  close();
+});
+
+test('排序：等玩家组内同分保持原相对顺序（稳定排序）', async () => {
+  let waitingIdsInFixtureOrder;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const cards = [...window.document.querySelectorAll('[data-oc-id]')].filter(
+        (c) => crimeName(c) !== BREAK_THE_BANK,
+      );
+      const targets = cards.slice(0, 3);
+      waitingIdsInFixtureOrder = targets.map((c) => c.dataset.ocId);
+      targets.forEach(markWaitingPlayer);
+    },
+  });
+  const order = cardOrder(doc);
+  assert.deepEqual(
+    order.slice(0, 3),
+    waitingIdsInFixtureOrder,
+    '三张同分等玩家卡应占据前三且保持 fixture 原相对顺序',
+  );
+  close();
+});
+
+test('排序：Completed 页签不执行排序，卡片保持原顺序', async () => {
+  let fixtureOrder;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      activateTab(window, 'Completed');
+      fixtureOrder = [...window.document.querySelectorAll('[data-oc-id]')].map(
+        (c) => c.dataset.ocId,
+      );
+      // 制造会被排序的差异：一张等玩家卡 + 一张排除卡
+      const cards = [...window.document.querySelectorAll('[data-oc-id]')];
+      markWaitingPlayer(cards[0]);
+    },
+    cache: {
+      [STORAGE_KEYS.OC_NOT_DO]: [BREAK_THE_BANK],
+    },
+  });
+  assert.deepEqual(
+    cardOrder(doc),
+    fixtureOrder,
+    'Completed 页签不应重排（等玩家与排除差异均不影响顺序）',
+  );
+  close();
+});
+
 test('Join 描边：黄区 <1天 与恰 2 天显示黄边（#f08c00），红 CPR 恒红边', async () => {
   // green CPR + 恰 2 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
   const exact2 = await loadStrokeScenario({ playerCPR: 75, idleDays: 2 });

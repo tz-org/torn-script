@@ -27,6 +27,38 @@
       cpr: { low: "CPR过低", high: "CPR过高", green: "CPR合适", yellow: "CPR一般" },
     },
 
+    // 排班页签矩阵（docs/RULES.md 9.1）：按当前页签决定排班红字与异常置顶。
+    // 未识别的页签（页签尚未识别）按 unknown 行处理。
+    planningMatrix: {
+      planning: { redText: true, pinTop: true },
+      recruiting: { redText: true, pinTop: false },
+      unknown: { redText: true, pinTop: false },
+      completed: { redText: false, pinTop: false },
+    },
+
+    // 排序规则（docs/RULES.md 9.2）。
+    // groups：显式分组顺序——排班异常置顶（仅 Planning）→ 等玩家置顶 → 优质 →
+    // 普通 → 全红 → 不参与置底 → 限制无成员置底。
+    // statusWeights：组内状态权重的显式映射（expiring 1 → paused 2 →
+    // recruiting 3 → active 4），未列出的状态（空串、member unavailable、
+    // 无法识别）显式归入 other(5)，不写 0 权重、不依赖 || 5 兜底。
+    // activeNoSlotValue：同为 active 且无可加入空位时的空转排序值。
+    // waitingPlayerStatus：等玩家置顶组的状态值。
+    sort: {
+      groups: {
+        planningAnomaly: 0,
+        waitingPlayer: 1,
+        good: 2,
+        normal: 3,
+        allRed: 4,
+        bottomSpecial: 5,
+        bottomRestriction: 6,
+      },
+      statusWeights: { expiring: 1, paused: 2, recruiting: 3, active: 4, other: 5 },
+      activeNoSlotValue: 9999,
+      waitingPlayerStatus: "member unavailable",
+    },
+
     // 名单排除的覆盖层本地块（两种排除原因共用）
     exclusionBlock: { text: "这个OC不做", title: "该OC被标记为不参与" },
 
@@ -330,6 +362,103 @@
     return { text: meta.localText, title: meta.localTitle, bgColor: meta.localBg };
   }
 
+  // ==================== 排班矩阵与排序（纯） ====================
+
+  // /**
+  //  * 排班页签效果（纯）：按排班页签矩阵取当前页签的红字与置顶结论。
+  //  * Planning 红字且置顶；Recruiting/Unknown（含未识别页签）红字不置顶；
+  //  * Completed 两者皆不做。
+  //  * @param {string} currentTab - 当前页签（getCurrentTab 的返回值）
+  //  * @returns {{redText: boolean, pinTop: boolean}} 矩阵行结论
+  //  */
+  function judgePlanningEffects(currentTab) {
+    const row = RULES.planningMatrix[currentTab];
+    return row || RULES.planningMatrix.unknown;
+  }
+
+  // /**
+  //  * 组内状态权重（纯）：显式映射 expiring(1) → paused(2) → recruiting(3) →
+  //  * active(4)；空串、member unavailable 与无法识别的状态显式归入 other(5)，
+  //  * 不写 0 权重、不依赖 || 5 兜底。
+  //  * @param {string} status - 卡片状态
+  //  * @returns {number} 组内状态权重
+  //  */
+  function getStatusSortWeight(status) {
+    const weight = RULES.sort.statusWeights[status];
+    return weight === undefined ? RULES.sort.statusWeights.other : weight;
+  }
+
+  // /**
+  //  * 排序分组判定（纯）。判定优先级：排班异常置顶 > 排除名单置底 >
+  //  * 等玩家置顶 > 正常 CPR 分组——异常卡永远最前；排除名单卡即使同时
+  //  * 等玩家也置底；等玩家卡（非排除、非异常）排在优质组之前。
+  //  * @param {{planningTop: boolean, exclusion: string|null, status: string,
+  //  *   joinableCprStatuses: Array<string|null>}} facts - 卡片排序事实
+  //  *   （planningTop 已含页签矩阵的 pinTop 结论；joinableCprStatuses 为
+  //  *   可加入且 label 可判定岗位的 CPR 状态数组）
+  //  * @returns {string} RULES.sort.groups 的分组键
+  //  */
+  function judgeSortGroup(facts) {
+    if (facts.planningTop) return "planningAnomaly";
+    if (facts.exclusion === EXCLUSION_REASON.SPECIAL) return "bottomSpecial";
+    if (facts.exclusion === EXCLUSION_REASON.RESTRICTION_NO_MEMBER) {
+      return "bottomRestriction";
+    }
+    if (facts.status === RULES.sort.waitingPlayerStatus) return "waitingPlayer";
+    if (facts.joinableCprStatuses.length === 0) return "normal";
+    if (
+      facts.joinableCprStatuses.some((s) => s === "green" || s === "yellow")
+    ) {
+      return "good";
+    }
+    if (facts.joinableCprStatuses.every((s) => s === "red")) return "allRed";
+    return "normal";
+  }
+
+  // /**
+  //  * 卡片排序键（纯）：由排序事实计算，每卡每轮只算一次；
+  //  * 比较阶段只消费排序键，不得重算或读 DOM。
+  //  * @param {{planningTop: boolean, exclusion: string|null, status: string,
+  //  *   joinableCprStatuses: Array<string|null>, waitingCount: number,
+  //  *   idleDays: number}} facts - 卡片排序事实
+  //  * @returns {{group: string, groupOrder: number, statusWeight: number,
+  //  *   activeIdleDays: number|null}} 排序键；activeIdleDays 仅 active 有值
+  //  */
+  function computeCardSortKey(facts) {
+    const group = judgeSortGroup(facts);
+    return {
+      group,
+      groupOrder: RULES.sort.groups[group],
+      statusWeight: getStatusSortWeight(facts.status),
+      activeIdleDays:
+        facts.status === "active"
+          ? facts.waitingCount > 0
+            ? facts.idleDays
+            : RULES.sort.activeNoSlotValue
+          : null,
+    };
+  }
+
+  // /**
+  //  * 排序键比较（纯）：组序 → 组内状态权重 → active 空转天数升序；
+  //  * 其余相同返回 0，交由稳定排序保持原相对顺序（同分保序）。
+  //  * @param {object} a - computeCardSortKey 的排序键
+  //  * @param {object} b - computeCardSortKey 的排序键
+  //  * @returns {number} 比较结果
+  //  */
+  function compareCardSortKeys(a, b) {
+    if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
+    if (a.statusWeight !== b.statusWeight) return a.statusWeight - b.statusWeight;
+    if (
+      a.activeIdleDays !== null &&
+      b.activeIdleDays !== null &&
+      a.activeIdleDays !== b.activeIdleDays
+    ) {
+      return a.activeIdleDays - b.activeIdleDays;
+    }
+    return 0;
+  }
+
   // ==================== 时间解析与格式化（纯） ====================
 
   // /**
@@ -598,22 +727,13 @@
   }
 
   // /**
-  //  * 检查OC是否存在"无planning有玩家"的岗位
-  //  * 根据当前页签决定是否置顶：
-  //  * - Recruiting页签：无planning有玩家的OC不置顶
-  //  * - Planning页签：无planning有玩家的OC置顶
+  //  * 检查 OC 是否存在"无planning有玩家"的排班异常岗位（DOM 适配，不读页签）。
+  //  * 是否红字 / 是否置顶由排班页签矩阵 judgePlanningEffects 按当前页签决定：
+  //  * Planning 置顶；Recruiting/Unknown 红字不置顶；Completed 两者皆不做。
   //  * @param {Element} card - 犯罪卡片元素
-  //  * @returns {boolean} true表示存在异常岗位需要置顶
+  //  * @returns {boolean} true 表示存在排班异常岗位
   //  */
-  function hasInvalidPlanningSlots(card) {
-    const currentTab = getCurrentTab();
-
-    // Recruiting和Completed页签：不置顶
-    if (currentTab === "recruiting" || currentTab === "completed") {
-      return false;
-    }
-
-    // Planning页签：检查是否有异常岗位
+  function hasPlanningAnomalySlots(card) {
     const wrappers = card.querySelectorAll(
       SEL.jobWrapper,
     );

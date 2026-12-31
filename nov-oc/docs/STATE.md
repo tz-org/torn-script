@@ -18,7 +18,8 @@
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
 - **规则重构阶段 1 进行中（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）已按 1.6.12 原样迁移落地。**#16 已落地（2027-01-01）**：`src/01-rules.js` 重写为 `RULES` 配置 + 纯判定函数（名称匹配四表并集并忽略 `MANAGER_CARE`、名单排除、CPR 归类/方向提示/禁用、空转档位、Join 描边矩阵与禁用、六态状态表、角标颜色数值），渲染与 applier 只消费规则层结论；Join title 只清理本脚本标记的值；失败/成功卡片选择器更新为 `failed___VeCWP` / `success___wyM7I`；新增 34 条纯规则单测（`tests/rules.test.js`）与 5 条 jsdom 集成测试。
 - **#19 脚本侧数据层四表化已落地（2027-01-01）**：`src/03-data.js` 拆分为拉取/校验/存储/加载/空默认值接口；表注册固定为四张表（`MANAGER_CARE` 不再注册，旧 GM 键 `novoc_MANAGER_CARE` 不再读取，旧制品多出的该键整包忽略）；「本地是否有缓存数据」统一为 `hasCachedTableData`（`shouldRefreshData` 与失败提示共用）；移除无用全局点击钩子 `window.__novocSyncClick`。状态条文案/颜色/定位/手动同步/冷却/加载态行为不变。
-- 第 11 节可见变化中尚余排序相关项（等玩家置顶组、Unknown 页签排班异常置顶，属规则层二 #17）待实施；`data/policy.json` 与 `data.json` 仍含 `MANAGER_CARE`（生成器侧属阶段 3 遗留，票 #20/#21）。
+- **#17 规则层（二）排班矩阵与排序已落地（2027-01-01）**：排班页签矩阵进入 `RULES.planningMatrix`（Planning 红字且置顶、Recruiting/Unknown 红字不置顶、Completed 皆不做，未识别页签按 unknown 行处理），红字 applier 与排序消费同一矩阵结论；排序分组改为显式映射（排班异常置顶 → 等玩家置顶 → 优质 → 普通 → 全红 → 不参与置底 → 限制无成员置底），非排除的等玩家卡单列置顶组，排除名单卡即使同时等玩家仍置底；组内状态权重显式固化（`expiring 1 → paused 2 → recruiting 3 → active 4 → other 5`，删除 `""=0` 与 `||5` 兜底）；同为 active 按空转天数升序、无可加入空位取 9999，其余同分保持原序；排序键由纯函数 `computeCardSortKey`/`compareCardSortKeys` 计算并每卡每轮只算一次，排序比较不读 DOM。新增 17 条排序纯函数单测（`tests/sort-rules.test.js`，加载器提取至 `tests/rules-loader.js`）与 5 条 jsdom 回归（等玩家置顶、Unknown 不置顶且红字保留、排除置底优先、等玩家组内同分保序、Completed 不排序）。
+- 第 11 节可见变化中的排序相关项已随 #17 全部落地；`data/policy.json` 与 `data.json` 仍含 `MANAGER_CARE`（生成器侧属阶段 3 遗留，票 #20/#21）。
 
 ## 执行清单
 
