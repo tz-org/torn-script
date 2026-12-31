@@ -16,7 +16,9 @@
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
 - 33 条 jsdom 回归测试与 50 条生成器离线测试（不联网）位于 `nov-oc/tests/`：`cd nov-oc && npm ci && npm test` 全绿（共 83 条）。
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
-- **规则重构阶段 1 进行中（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）已按 1.6.12 原样迁移落地。**#16 已落地（2027-01-01）**：`src/01-rules.js` 重写为 `RULES` 配置 + 纯判定函数（名称匹配四表并集并忽略 `MANAGER_CARE`、名单排除、CPR 归类/方向提示/禁用、空转档位、Join 描边矩阵与禁用、六态状态表、角标颜色数值），渲染与 applier 只消费规则层结论；Join title 只清理本脚本标记的值；失败/成功卡片选择器更新为 `failed___VeCWP` / `success___wyM7I`；新增 34 条纯规则单测（`tests/rules.test.js`）与 5 条 jsdom 集成测试。第 11 节可见变化中尚余排序相关项（等玩家置顶组、Unknown 页签排班异常置顶，属规则层二 #17）与数据层四表化（#19）待实施。
+- **规则重构阶段 1 进行中（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）已按 1.6.12 原样迁移落地。**#16 已落地（2027-01-01）**：`src/01-rules.js` 重写为 `RULES` 配置 + 纯判定函数（名称匹配四表并集并忽略 `MANAGER_CARE`、名单排除、CPR 归类/方向提示/禁用、空转档位、Join 描边矩阵与禁用、六态状态表、角标颜色数值），渲染与 applier 只消费规则层结论；Join title 只清理本脚本标记的值；失败/成功卡片选择器更新为 `failed___VeCWP` / `success___wyM7I`；新增 34 条纯规则单测（`tests/rules.test.js`）与 5 条 jsdom 集成测试。
+- **#19 脚本侧数据层四表化已落地（2027-01-01）**：`src/03-data.js` 拆分为拉取/校验/存储/加载/空默认值接口；表注册固定为四张表（`MANAGER_CARE` 不再注册，旧 GM 键 `novoc_MANAGER_CARE` 不再读取，旧制品多出的该键整包忽略）；「本地是否有缓存数据」统一为 `hasCachedTableData`（`shouldRefreshData` 与失败提示共用）；移除无用全局点击钩子 `window.__novocSyncClick`。状态条文案/颜色/定位/手动同步/冷却/加载态行为不变。
+- 第 11 节可见变化中尚余排序相关项（等玩家置顶组、Unknown 页签排班异常置顶，属规则层二 #17）待实施；`data/policy.json` 与 `data.json` 仍含 `MANAGER_CARE`（生成器侧属阶段 3 遗留，票 #20/#21）。
 
 ## 执行清单
 
@@ -33,7 +35,7 @@
 - [x] 阶段 0 规则梳理与 grilling：核实 1.6.12 规则分叉与 1.6.5 管理员模式历史，确认统一口径并写入 `docs/RULES.md`、ADR-0003/0004、GLOSSARY/STATE
 - [ ] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿（已完成，见 #15）；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试
 - [ ] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化
-- [ ] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定；脚本表注册改四张表；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
+- [ ] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定、脚本表注册改四张表、移除脚本侧管理员模式残留（已随 #19 完成）；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`（生成器侧待实施）；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
 - [ ] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景
 
 ## 已知缺口

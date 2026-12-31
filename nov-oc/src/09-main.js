@@ -1,7 +1,6 @@
   // ==================== 启动脚本 ====================
 
   async function initData() {
-    window.__novocSyncClick = onManualSyncClick;
     removeAllMessages();
 
     // 并行执行：启动页面监听 + 数据获取
