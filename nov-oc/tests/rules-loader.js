@@ -57,7 +57,6 @@ function loadRules(overrides = {}) {
       INFLUENCE: {},
       CPRRange: {},
       RESTRICTION_OC_LIST: new Set(),
-      MANAGER_CARE: new Set(),
     },
     getPlayerCPR = () => null,
     getIdleInfo = () => null,

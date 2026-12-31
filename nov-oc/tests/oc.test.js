@@ -1734,6 +1734,47 @@ test('排序：Completed 页签不执行排序，卡片保持原顺序', async (
   close();
 });
 
+test('排序：动态新增卡片的重排按页签门控（Completed 不重排，其余重排）', async () => {
+  // 在列表末尾插入一张「等玩家」克隆卡（新 data-oc-id，走监听器的"检测到新卡片"分支），
+  // 返回插入后的卡片顺序。监听器有 200ms 节流，先等节流窗口过去再插入。
+  const insertClonedWaitingCard = async ({ document: doc }) => {
+    const source = doc.querySelector('[data-oc-id]');
+    const clone = source.cloneNode(true);
+    clone.dataset.ocId = 'oc-dynamic-new-card';
+    markWaitingPlayer(clone);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    source.parentNode.appendChild(clone);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return cardOrder(doc);
+  };
+
+  // 对照：非 Completed 页签动态新增等玩家卡应被重排到首位
+  const recruiting = await loadOC();
+  const recruitingOrder = await insertClonedWaitingCard(recruiting);
+  assert.equal(
+    recruitingOrder[0],
+    'oc-dynamic-new-card',
+    '动态新增的等玩家卡应被重排到首位',
+  );
+  recruiting.close();
+
+  // Completed 页签：动态新增卡片只应用覆盖层，不触发重排
+  const completed = await loadOC({
+    beforeEval(window) {
+      activateTab(window, 'Completed');
+    },
+  });
+  const completedOrder = await insertClonedWaitingCard(completed);
+  assert.equal(
+    completedOrder[completedOrder.length - 1],
+    'oc-dynamic-new-card',
+    'Completed 页签动态新增卡片应留在插入位置（末尾），不重排',
+  );
+  completed.close();
+});
+
 test('Join 描边：黄区 <1天 与恰 2 天显示黄边（#f08c00），红 CPR 恒红边', async () => {
   // green CPR + 恰 2 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
   const exact2 = await loadStrokeScenario({ playerCPR: 75, idleDays: 2 });

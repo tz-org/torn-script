@@ -72,8 +72,10 @@
             newCards.forEach((card) => {
               applyCardOverlays(card, isCompletedPage);
             });
-            // 重新排序
-            requestAnimationFrame(() => sortCrimeCards());
+            // 重新排序；Completed 页签不排序（与 applyOverlays 行为面一致）
+            if (!isCompletedPage) {
+              requestAnimationFrame(() => sortCrimeCards());
+            }
           }
         }
       }
