@@ -7,7 +7,7 @@
 //   人工策略   data/policy.json
 //   上次制品   data.json（仅用于真实权重 OC 消失保护与 --check 比对）
 // 输出：
-//   data.json  （顶层五张表，不含 updatedAt，2 空格缩进、LF、末尾换行，确定性输出）
+//   data.json  （顶层四张表，不含 updatedAt，2 空格缩进、LF、末尾换行，确定性输出）
 //
 // 设计：
 //   - 业务规则全部在纯函数 buildData() 内；命令行只负责取数、落盘、退出码。
@@ -33,19 +33,17 @@ export const TABLE_ORDER = [
   'INFLUENCE',
   'CPRRange',
   'RESTRICTION_OC_LIST',
-  'MANAGER_CARE',
 ];
 
-// policy.json 必须且仅包含的四张表。
+// policy.json 必须且仅包含的三张表。
 export const POLICY_TABLES = [
   'OC_NOT_DO',
   'CPRRange',
   'RESTRICTION_OC_LIST',
-  'MANAGER_CARE',
 ];
 
-// 其中三张是 OC 名字符串名单。
-export const LIST_TABLES = ['OC_NOT_DO', 'RESTRICTION_OC_LIST', 'MANAGER_CARE'];
+// 其中两张是 OC 名字符串名单。
+export const LIST_TABLES = ['OC_NOT_DO', 'RESTRICTION_OC_LIST'];
 
 // 权重数值契约：单值区间 [-0.01, 100.01]，同一 OC 合计 100±0.01。
 export const WEIGHT_MIN = -0.01;
@@ -241,7 +239,7 @@ function parseWeights(weights) {
 }
 
 /**
- * 校验人工策略并复制成不再与入参共享引用的四张表。
+ * 校验人工策略并复制成不再与入参共享引用的三张表。
  * 策略中的 OC 名与岗位 label 必须精确存在于官方快照；允许引用仅有占位权重的 OC。
  */
 function parsePolicy(policy, ocs) {
@@ -256,7 +254,7 @@ function parsePolicy(policy, ocs) {
     const parts = [];
     if (missing.length > 0) parts.push(`缺少 ${missing.join('、')}`);
     if (extra.length > 0) parts.push(`多出 ${extra.join('、')}`);
-    fail(`人工策略非法：顶层必须恰好包含 ${POLICY_TABLES.join('、')} 四张表（${parts.join('；')}）`);
+    fail(`人工策略非法：顶层必须恰好包含 ${POLICY_TABLES.join('、')} 三张表（${parts.join('；')}）`);
   }
 
   const ocByName = new Map(ocs.map((oc) => [oc.name, oc]));
@@ -341,7 +339,6 @@ function parsePolicy(policy, ocs) {
     OC_NOT_DO: lists.OC_NOT_DO,
     CPRRange: cprRange,
     RESTRICTION_OC_LIST: lists.RESTRICTION_OC_LIST,
-    MANAGER_CARE: lists.MANAGER_CARE,
   };
 }
 
@@ -554,13 +551,12 @@ export function buildData({
     changedWeights,
   };
 
-  // 顶层仅五张表，顺序由 TABLE_ORDER 固定；不输出 updatedAt 或任何 API 元数据。
+  // 顶层仅四张表，顺序由 TABLE_ORDER 固定；不输出 updatedAt 或任何 API 元数据。
   const tables = {
     OC_NOT_DO: policyTables.OC_NOT_DO,
     INFLUENCE: influence,
     CPRRange: policyTables.CPRRange,
     RESTRICTION_OC_LIST: policyTables.RESTRICTION_OC_LIST,
-    MANAGER_CARE: policyTables.MANAGER_CARE,
   };
   const data = Object.fromEntries(TABLE_ORDER.map((key) => [key, tables[key]]));
   const artifact = serializeArtifact(data);

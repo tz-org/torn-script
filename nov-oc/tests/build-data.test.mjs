@@ -76,7 +76,6 @@ function makePolicy(overrides = {}) {
     OC_NOT_DO: [],
     CPRRange: {},
     RESTRICTION_OC_LIST: [],
-    MANAGER_CARE: [],
     ...overrides,
   };
 }
@@ -195,7 +194,7 @@ test('归一化配对：合成数据中官方岗位顺序与权重键顺序相�
 // 当前基线
 // ---------------------------------------------------------------------------
 
-test('当前基线：生成 36 个 OC / 161 个岗位，顶层仅五张表且顺序固定，不含 updatedAt', () => {
+test('当前基线：生成 36 个 OC / 161 个岗位，顶层仅四张表且顺序固定，不含 updatedAt 与 MANAGER_CARE', () => {
   const { artifact, summary } = buildReal({ previousData: null });
   const data = JSON.parse(artifact);
   assert.deepEqual(Object.keys(data), TABLE_ORDER);
@@ -206,6 +205,8 @@ test('当前基线：生成 36 个 OC / 161 个岗位，顶层仅五张表且顺
   assert.equal(summary.slotCount, 161);
   assert.ok(!('updatedAt' in data));
   assert.ok(!artifact.includes('updatedAt'));
+  assert.ok(!('MANAGER_CARE' in data));
+  assert.ok(!artifact.includes('MANAGER_CARE'));
 });
 
 test('当前基线：OC 按名称字符串升序，岗位按官方 position_info.id 顺序', () => {
@@ -295,19 +296,13 @@ test('当前基线：除占位 OC 外，每个 OC 的权重合计都在 100±0.0
   }
 });
 
-test('当前基线：策略四表原样进入制品', () => {
+test('当前基线：策略三表原样进入制品', () => {
   const { artifact } = buildReal({ previousData: null });
   const data = JSON.parse(artifact);
   assert.deepEqual(data.OC_NOT_DO, POLICY.OC_NOT_DO);
   assert.deepEqual(data.CPRRange, POLICY.CPRRange);
   assert.deepEqual(data.RESTRICTION_OC_LIST, POLICY.RESTRICTION_OC_LIST);
-  assert.deepEqual(data.MANAGER_CARE, POLICY.MANAGER_CARE);
-  assert.deepEqual(Object.keys(POLICY).sort(), [
-    'CPRRange',
-    'MANAGER_CARE',
-    'OC_NOT_DO',
-    'RESTRICTION_OC_LIST',
-  ]);
+  assert.deepEqual(Object.keys(POLICY).sort(), ['CPRRange', 'OC_NOT_DO', 'RESTRICTION_OC_LIST']);
 });
 
 // ---------------------------------------------------------------------------
@@ -614,7 +609,7 @@ test('上次制品结构非法失败', () => {
 // 策略校验（失败分支 6）
 // ---------------------------------------------------------------------------
 
-test('策略校验：合法四表通过，允许引用仅有占位权重的官方 OC', () => {
+test('策略校验：合法三表通过，允许引用仅有占位权重的官方 OC', () => {
   const policy = makePolicy({
     OC_NOT_DO: ['Manifest Cruelty', 'Caught in the Crossfire'],
     CPRRange: {
@@ -626,14 +621,12 @@ test('策略校验：合法四表通过，允许引用仅有占位权重的官�
       },
     },
     RESTRICTION_OC_LIST: ['Caught in the Crossfire'],
-    MANAGER_CARE: ['Earn Your Stripes'],
   });
   const { artifact } = buildReal({ policy, previousData: null });
   const data = JSON.parse(artifact);
   assert.deepEqual(data.OC_NOT_DO, policy.OC_NOT_DO);
   assert.deepEqual(data.CPRRange, policy.CPRRange);
   assert.deepEqual(data.RESTRICTION_OC_LIST, policy.RESTRICTION_OC_LIST);
-  assert.deepEqual(data.MANAGER_CARE, policy.MANAGER_CARE);
   assert.deepEqual(data.INFLUENCE['Caught in the Crossfire'], {
     'Assassin #1': 0,
     'Assassin #2': 0,
@@ -648,11 +641,17 @@ test('策略校验：顶层非对象、缺表、多表、表类型错误失败',
   assert.throws(() => buildReal({ policy: [] }), /人工策略非法：顶层不是对象/);
 
   const missing = clone(POLICY);
-  delete missing.MANAGER_CARE;
-  assert.throws(() => buildReal({ policy: missing }), /缺少 MANAGER_CARE/);
+  delete missing.RESTRICTION_OC_LIST;
+  assert.throws(() => buildReal({ policy: missing }), /缺少 RESTRICTION_OC_LIST/);
 
   const extra = { ...clone(POLICY), updatedAt: 1 };
   assert.throws(() => buildReal({ policy: extra }), /多出 updatedAt/);
+
+  // 已废弃的第五张表：出现即失败，不再作为合法策略表
+  const legacy = { ...clone(POLICY), MANAGER_CARE: [] };
+  assert.throws(() => buildReal({ policy: legacy }), /多出 MANAGER_CARE/);
+  const legacyFilled = { ...clone(POLICY), MANAGER_CARE: ['Break the Bank'] };
+  assert.throws(() => buildReal({ policy: legacyFilled }), /多出 MANAGER_CARE/);
 
   assert.throws(
     () => buildReal({ policy: { ...clone(POLICY), OC_NOT_DO: 'Manifest Cruelty' } }),
@@ -663,8 +662,8 @@ test('策略校验：顶层非对象、缺表、多表、表类型错误失败',
     /RESTRICTION_OC_LIST 必须是字符串数组/,
   );
   assert.throws(
-    () => buildReal({ policy: { ...clone(POLICY), MANAGER_CARE: ['Lock Stock', 1] } }),
-    /MANAGER_CARE 含非字符串元素/,
+    () => buildReal({ policy: { ...clone(POLICY), RESTRICTION_OC_LIST: ['Lock Stock', 1] } }),
+    /RESTRICTION_OC_LIST 含非字符串元素/,
   );
   assert.throws(
     () => buildReal({ policy: { ...clone(POLICY), CPRRange: [] } }),
@@ -686,8 +685,8 @@ test('策略校验：名单出现未知 OC、重复元素失败', () => {
     /RESTRICTION_OC_LIST 含重复 OC 名 "Break the Bank"/,
   );
   assert.throws(
-    () => buildReal({ policy: { ...clone(POLICY), MANAGER_CARE: ['cash me if you can'] } }),
-    /MANAGER_CARE 引用未知 OC 名 "cash me if you can"/,
+    () => buildReal({ policy: { ...clone(POLICY), RESTRICTION_OC_LIST: ['cash me if you can'] } }),
+    /RESTRICTION_OC_LIST 引用未知 OC 名 "cash me if you can"/,
   );
 });
 
