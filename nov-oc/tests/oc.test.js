@@ -1846,6 +1846,76 @@ test('全量刷新复用角标节点：手动同步后同一角标节点更新�
   close();
 });
 
+test('读不到 CPR（N/A）：判 red 无方向提示，Join 禁用带回收标记且描边恒红', async () => {
+  // 规则口径（docs/RULES.md 第 4 节）：有区间但读不到 CPR（含 NaN）→ red 且无方向提示；
+  // red 且读不到 → Join 禁用；描边独立于禁用状态，red（含读不到）恒红边。
+  let cardId;
+  const scenario = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.CPRRange]: {
+        [BREAK_THE_BANK]: {
+          [CPR_JOB]: { greenRange: [70, 100], yellowRange: [60, 80] },
+        },
+      },
+    },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      cardId = card.dataset.ocId;
+      // 压低倒计时使空转 <1 天，避免「空转时间过长」提示混入 title 断言
+      const waitingCount = card.querySelectorAll(
+        '.waitingJoin___xdWc1, .waitingJoin___nUKtz',
+      ).length;
+      const totalDays = waitingCount + 0.5;
+      const dd = Math.floor(totalDays);
+      const hh = Math.round((totalDays - dd) * 24);
+      setCardTimer(
+        card,
+        `${String(dd).padStart(2, '0')}:${String(hh).padStart(2, '0')}:00:00`,
+      );
+      setJobCPR(card, 'N/A');
+    },
+  });
+  const card = scenario.document.querySelector(`[data-oc-id="${cardId}"]`);
+  const wraps = jobWrappers(card);
+  assert.ok(wraps.length > 0, '快照的 Break the Bank 卡应含 Muscle #2 岗位');
+
+  // 角标：red 底色；无方向提示且空转不过长 → 不设 title
+  const badge = wraps[0].querySelector('.oc-corner-index');
+  assert.ok(badge, '岗位应生成权重角标');
+  assert.equal(
+    badge.style.background,
+    'rgb(201, 42, 42)',
+    '读不到 CPR 应判 red 并显示红色角标',
+  );
+  assert.equal(
+    badge.title,
+    '',
+    '读不到 CPR 无方向提示，空转不过长时不应设置提示 title',
+  );
+
+  // Join 按钮：脚本禁用 + 回收标记；描边独立于禁用状态，恒红边
+  const joins = wraps
+    .map((w) => w.querySelector('.joinButton___HsLtQ'))
+    .filter(Boolean);
+  assert.ok(joins.length > 0, 'Muscle #2 可加入槽位应含 Join 按钮');
+  assert.ok(
+    joins.every((b) => b.disabled),
+    '读不到 CPR 的可加入岗位 Join 按钮应被脚本禁用',
+  );
+  assert.ok(
+    joins.every((b) => b.hasAttribute('data-oc-force-disabled')),
+    '脚本禁用的按钮应带可回收标记',
+  );
+  assert.ok(
+    joins.every((b) => strokeColorOf(b.style.boxShadow) === 'red'),
+    `读不到 CPR 描边应恒为红边，实际：${joins.map((b) => strokeColorOf(b.style.boxShadow)).join(' | ')}`,
+  );
+  scenario.close();
+});
+
 test('Join 描边：黄区 <1天 与恰 2 天显示黄边（#f08c00），红 CPR 恒红边', async () => {
   // green CPR + 恰 2 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
   const exact2 = await loadStrokeScenario({ playerCPR: 75, idleDays: 2 });

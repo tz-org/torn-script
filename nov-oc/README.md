@@ -15,13 +15,13 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - `docs/STATE.md`：当前状态、P1–P6 与规则重构阶段 1–4 执行清单与已知缺口。
 - `docs/1.7/`：1.7 历史需求文档（[文件1-功能需求文档](docs/1.7/文件1-功能需求文档.md)、[文件2-优化建议文档](docs/1.7/文件2-优化建议文档.md)、[文件3-后续工作计划文档](docs/1.7/文件3-后续工作计划文档.md)）及 `界面元素参考/` 下的两份页面存档。属历史资料，与现行决策冲突处以 `docs/adr/` 与 `docs/RULES.md` 为准；业务规则里的“橙”即现行统一的“黄”；`文件3` 中的 `file:///...1.6.5.user.js#L...` 链接指向旧版脚本的本地绝对路径，仅作历史留档。
 - `docs/agents/`：Agent 工作约定（issue 跟踪、分类标签、领域文档）。
-- `tests/`：离线回归测试（共 95 条：33 条 jsdom 回归测试 `tests/harness.js`、`tests/oc.test.js`、`tests/fixtures/oc-page.html`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`；12 条用户脚本构建测试 `tests/build-userscript.test.mjs`）。测试均不联网。
+- `tests/`：离线回归测试（共 165 条：51 条 jsdom 整页回归 `tests/oc.test.js`（夹具 `tests/harness.js`、`tests/fixtures/oc-page.html`）；34 条纯规则单测 `tests/rules.test.js`（加载器 `tests/rules-loader.js`）；18 条排序纯函数单测 `tests/sort-rules.test.js`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`；12 条用户脚本构建测试 `tests/build-userscript.test.mjs`）。测试均不联网。
 - `tools/build-userscript.mjs`：用户脚本构建器（Node ≥ 18、零运行时依赖）；按固定顺序拼接 `src/` 为 `nov-oc.user.js`，支持 `--check` 校验产物与源码同步。
 - `package.json` / `package-lock.json`：仅测试期依赖（jsdom），提供 `npm ci` / `npm test`。
 
 数据管线（已存在）：
 
-- `data/policy.json`：**人工策略**（`OC_NOT_DO`、`CPRRange`、`RESTRICTION_OC_LIST`、`MANAGER_CARE`；`MANAGER_CARE` 已按 ADR-0004 决策移除，待阶段 3 落地），唯一手工数据源。
+- `data/policy.json`：**人工策略**（`OC_NOT_DO`、`CPRRange`、`RESTRICTION_OC_LIST` 三张表；`MANAGER_CARE` 已按 ADR-0004 决策移除），唯一手工数据源。
 - `data/torn-organizedcrimes.json`：**官方快照**（Torn 官方 `/faction/crimes` 原始响应，原样保存），**标准 OC 名** 与 **岗位 label** 的命名权威。
 - `tools/build-data.mjs`：**生成器**（Node ≥ 18、零运行时依赖）；把官方快照、权重源（TornProbability 公开 `GetRoleWeights`）与人工策略合并成确定性的 `data.json`，校验失败不写文件。
 - `tests/build-data.test.mjs`：生成器离线测试（50 条，`node --test`，零依赖、不联网）；权重夹具 `tests/fixtures/tp-role-weights.json` 为 2026-12-30 的 `GetRoleWeights` 响应快照。
@@ -31,7 +31,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - 所有本项目内容只放在 `nov-oc/` 内；唯一例外是仓库根 `.github/workflows/nov-oc-ci.yml`（P4 新增，GitHub 强制位置）。
 - 日常改 `dev`，合入 `main` 一律走 PR；CI 工作流已入仓，`nov-oc tests` 已设为 `main` 必需检查（release PR #13 首次跑通后配置）。
 - 改动前先读 `docs/GLOSSARY.md`、`docs/RULES.md` 与相关的 `docs/adr/`，术语使用 GLOSSARY 的定义。
-- 规则重构（ADR-0003/0004）已完成 grilling 并落文档；阶段 1 的 `src/` 分层源码骨架与零依赖构建已落地（`--check` 已纳入 `npm test`），当前脚本行为仍与 1.6.12 一致，规则层与后续阶段进度见 `docs/STATE.md`。
+- 规则重构（ADR-0003/0004）已全部落地：`src/` 分层源码与零依赖构建（`--check` 已纳入 `npm test`）、规则层 `RULES` + 纯判定函数、四表数据层与管理员模式/`MANAGER_CARE` 全链路移除；当前脚本行为与 `docs/RULES.md` 口径一致。
 - 脚本本体改动：修改 `src/` 下对应层的源码后运行 `node tools/build-userscript.mjs`（或 `npm run build`）重新生成 `nov-oc.user.js` 并一并提交，不要手改产物；`npm test` 会先运行 `--check` 确认产物与源码同步。
 - 数据更新：改 `data/policy.json` 或整体替换官方快照，运行 `node tools/build-data.mjs` 后提交 `data.json`，不要手改 `data.json`。
 - 脚本本体改动沿用原版本策略：内部/数据变更不单独升 `@version`。
@@ -43,7 +43,7 @@ cd nov-oc
 npm ci                              # 安装测试期依赖（仅 jsdom）
 npm run build                       # 由 src/ 重新生成 nov-oc.user.js
 npm run check                       # 校验 nov-oc.user.js 与 src/ 同步（忽略换行符/BOM 差异）
-npm test                            # 先做构建同步校验，再运行全部测试（33 条 jsdom + 50 条生成器 + 12 条构建测试，共 95 条）
+npm test                            # 先做构建同步校验，再运行全部测试（103 条 jsdom/纯规则 + 50 条生成器 + 12 条构建测试，共 165 条）
 ```
 
 生成器命令：

@@ -12,16 +12,17 @@
 ## 当前状态（P1–P6 已随 release PR #13 合入 `main`，版本 1.6.12）
 
 - 生产脚本：`nov-oc/nov-oc.user.js`，版本 1.6.12，读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
-- 数据管线已落地：人工策略 `nov-oc/data/policy.json`（四张表，从旧 `data.json` 原样迁移；`MANAGER_CARE` 待阶段 3 随 ADR-0004 移除）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
+- 数据管线已落地：人工策略 `nov-oc/data/policy.json`（三张策略表，`MANAGER_CARE` 已随 #20 按 ADR-0004 移除）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
-- 33 条 jsdom 回归测试与 50 条生成器离线测试（不联网）位于 `nov-oc/tests/`：`cd nov-oc && npm ci && npm test` 全绿（共 83 条）。
+- 离线测试（不联网）位于 `nov-oc/tests/`，`cd nov-oc && npm ci && npm test` 全绿（共 165 条：51 条 jsdom 整页回归 + 34 条纯规则单测 + 18 条排序纯函数单测 + 50 条生成器测试 + 12 条构建测试；`npm test` 先跑 `build-userscript.mjs --check` 校验产物与 `src/` 同步）。
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
-- **规则重构阶段 1 进行中（2027-01-01）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）已按 1.6.12 原样迁移落地。**#16 已落地（2027-01-01）**：`src/01-rules.js` 重写为 `RULES` 配置 + 纯判定函数（名称匹配四表并集并忽略 `MANAGER_CARE`、名单排除、CPR 归类/方向提示/禁用、空转档位、Join 描边矩阵与禁用、六态状态表、角标颜色数值），渲染与 applier 只消费规则层结论；Join title 只清理本脚本标记的值；失败/成功卡片选择器更新为 `failed___VeCWP` / `success___wyM7I`；新增 34 条纯规则单测（`tests/rules.test.js`）与 5 条 jsdom 集成测试。
+- **规则重构阶段 1 已完成（2027-01-01，#15/#16）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）按 1.6.12 原样迁移落地；**#16 已落地（2027-01-01）**：`src/01-rules.js` 重写为 `RULES` 配置 + 纯判定函数（名称匹配四表并集并忽略 `MANAGER_CARE`、名单排除、CPR 归类/方向提示/禁用、空转档位、Join 描边矩阵与禁用、六态状态表、角标颜色数值），渲染与 applier 只消费规则层结论；Join title 只清理本脚本标记的值；失败/成功卡片选择器更新为 `failed___VeCWP` / `success___wyM7I`；新增 34 条纯规则单测（`tests/rules.test.js`）与 5 条 jsdom 集成测试。
 - **#19 脚本侧数据层四表化已落地（2027-01-01）**：`src/03-data.js` 拆分为拉取/校验/存储/加载/空默认值接口；表注册固定为四张表（`MANAGER_CARE` 不再注册，旧 GM 键 `novoc_MANAGER_CARE` 不再读取，旧制品多出的该键整包忽略）；「本地是否有缓存数据」统一为 `hasCachedTableData`（`shouldRefreshData` 与失败提示共用）；移除无用全局点击钩子 `window.__novocSyncClick`。状态条文案/颜色/定位/手动同步/冷却/加载态行为不变。
 - **#17 规则层（二）排班矩阵与排序已落地（2027-01-01）**：排班页签矩阵进入 `RULES.planningMatrix`（Planning 红字且置顶、Recruiting/Unknown 红字不置顶、Completed 皆不做，未识别页签按 unknown 行处理），红字 applier 与排序消费同一矩阵结论；排序分组改为显式映射（排班异常置顶 → 等玩家置顶 → 优质 → 普通 → 全红 → 不参与置底 → 限制无成员置底），非排除的等玩家卡单列置顶组，排除名单卡即使同时等玩家仍置底；组内状态权重显式固化（`expiring 1 → paused 2 → recruiting 3 → active 4 → other 5`，删除 `""=0` 与 `||5` 兜底）；同为 active 按空转天数升序、无可加入空位取 9999，其余同分保持原序；排序键由纯函数 `computeCardSortKey`/`compareCardSortKeys` 计算并每卡每轮只算一次，排序比较不读 DOM。新增 17 条排序纯函数单测（`tests/sort-rules.test.js`，加载器提取至 `tests/rules-loader.js`）与 5 条 jsdom 回归（等玩家置顶、Unknown 不置顶且红字保留、排除置底优先、等玩家组内同分保序、Completed 不排序）。
 - **#20 数据管线四表化已落地（2027-01-01）**：`data/policy.json` 移除 `MANAGER_CARE`，人工策略收敛为三张表；`tools/build-data.mjs` 校验三张策略表并输出四张数据表（`TABLE_ORDER`/`POLICY_TABLES`/`LIST_TABLES` 同步收缩，校验失败不写制品的行为不变）；`data.json` 由生成器重新生成，36 个 OC、161 个岗位、156 个真实权重 + 5 个占位权重（Caught in the Crossfire）不变，diff 仅删去 `MANAGER_CARE` 块；生成器 50 条离线测试更新为「三张策略表 → 四张制品表」口径，并新增「策略多出 MANAGER_CARE 即失败」用例；`node tools/build-data.mjs --check` 退出 0。
 - **#18 渲染与监听重构已落地（2027-01-01）**：`src/02-facts.js` 新增 `readCardFacts` 单一卡事实读取入口——每卡每轮只读一次 DOM（名称/等级/状态/倒计时/槽位及其可加入标记/CPR 归类/权重/提示/排班事实），覆盖层块、角标、Join 禁用/描边、排班红字与排序键全部消费同一份结论；`src/00-config.js` 增加处理轮次缓存（`beginProcessingRound`/`PROCESSING_ROUND`），页签识别与名称匹配每轮只算一次；`src/06-appliers.js` 以 `refreshCard` 收敛全量路径（applyOverlays/新卡批次经 `refreshCardsWithSortKeys`）与倒计时 tick 路径为同一刷新入口，移除 `applyCardOverlays` 与 `renderOverlay` 的重复角标应用路径；角标改为「更新或创建」（`ensureCornerBadge`），tick 不再先删后建；applier 收为显式列表 `SLOT_APPLIERS` 且幂等；`src/07-sort.js` 排序键由同一份 facts 预计算、比较不读 DOM，轮次外新卡补算自成小轮；监听生命周期保持：卡片移除即断开倒计时监听并归还卡片 ID、重新插入可重建（`ensureTimerObserver` 去重）。新增 2 条 jsdom 节点 identity 回归（tick 与全量刷新复用角标节点）。既有 162 条 + 新增 2 条共 164 条全绿，零用户可见行为变化。
-- 第 11 节可见变化中的排序相关项已随 #17 全部落地；`data/policy.json` 与 `data.json` 已随 #20 移除 `MANAGER_CARE`（文档与规则手册同步收口属票 #21）。
+- **#21 测试门禁与文档收口已落地（2027-01-01）**：验收清单中的跨票端到端回归场景逐项盘点——既有测试已覆盖黄区 `<1天` 与恰 `2天` 黄边、等玩家文案与置顶组、排除名单仍置底、Unknown 不置顶红字保留、Completed 页签与失败/成功新哈希、Join title 归属与原生 disabled、新旧制品兼容、tick 角标节点复用；新增 1 条 jsdom 回归补齐「读不到 CPR（N/A）→ red 无方向提示 + Join 禁用带回收标记 + 描边恒红」（`tests/oc.test.js`，共 165 条全绿）。构建产物同步校验已确认在 `npm test` 内（`build-userscript.mjs --check` 先行）；`docs/RULES.md` 状态改为「已落地」并标注第 11 节全部实现，README 测试数量与阶段描述同步，脚本关键注释无过时标记。
+- 第 11 节可见变化已随 #16–#20 全部落地；文档与规则手册已随 #21 收口，`docs/RULES.md` 不再标注待实施。
 
 ## 执行清单
 
@@ -36,10 +37,10 @@
 ## 规则重构执行清单（grilling 已定稿）
 
 - [x] 阶段 0 规则梳理与 grilling：核实 1.6.12 规则分叉与 1.6.5 管理员模式历史，确认统一口径并写入 `docs/RULES.md`、ADR-0003/0004、GLOSSARY/STATE
-- [ ] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿（已完成，见 #15）；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试
+- [x] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿（已完成，见 #15）；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试（已完成，见 #16）
 - [x] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化（已完成，见 #18）
-- [ ] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定、脚本表注册改四张表、移除脚本侧管理员模式残留（已随 #19 完成）；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`（生成器侧待实施）；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
-- [ ] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景
+- [x] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定、脚本表注册改四张表、移除脚本侧管理员模式残留（已随 #19 完成）；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`（已随 #20 完成）；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
+- [x] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景（已完成，见 #21）
 
 ## 已知缺口
 
