@@ -81,477 +81,6 @@
   // 格式化工具函数
   const formatTime = (num) => String(num).padStart(2, "0");
 
-  // ==================== 远程数据源配置（jsDelivr 镜像） ====================
-  const DATA_CONFIG = {
-    url: "https://cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json",
-    cacheHours: 1, // 缓存时间（小时），改为1小时同步一次
-  };
-
-  // ==================== 表注册表（五张数据表的单一声明源） ====================
-  // 每张表的 key、存储默认值只在此声明一次；拉取汇总、存储、加载读取、失败检查、
-  // 默认值兜底全部按本注册表泛化循环。
-  // 存储形状由 default 描述：数组 = 名单表（运行时转 Set），对象 = 映射表
-  // （运行时原样使用），代码里不再有形状分支。
-  // gatesDefault：参与「是否完全没有远程数据」的兜底判定。沿用既有口径——
-  // 只看 OC_NOT_DO / INFLUENCE / CPRRange 三张主数据表，全空时把全部表重置为
-  // 各自 default（含名单/关注表），判定集合不随泛化改变。
-  const TABLES = [
-    {
-      key: "OC_NOT_DO", // 始终置底的特殊OC
-      default: [],
-      gatesDefault: true,
-    },
-    {
-      key: "INFLUENCE",
-      default: {},
-      gatesDefault: true,
-    },
-    {
-      key: "CPRRange",
-      default: {},
-      gatesDefault: true,
-    },
-    {
-      key: "RESTRICTION_OC_LIST", // 动态限制OC（无成员时置底）
-      default: [],
-    },
-    {
-      key: "MANAGER_CARE", // 管理员关注的OC（参与犯罪名匹配）
-      default: [],
-    },
-  ];
-
-  // GM 存储键约定：表数据为 novoc_<key>。
-  const tableStorageKey = (table) => `novoc_${table.key}`;
-
-  // 表形状问询：名单表（default 为数组）运行时为 Set，映射表运行时为对象。
-  const isListTable = (table) => Array.isArray(table.default);
-
-  // 表数据条目数：运行时 Set 取 size，原始数组（fetch 侧）取 length，映射表取 keys。
-  const tableCount = (table, value) =>
-    isListTable(table)
-      ? value.size ?? value.length
-      : Object.keys(value).length;
-
-  const GM_STORAGE_KEYS = {
-    ...Object.fromEntries(TABLES.map((t) => [t.key, tableStorageKey(t)])),
-    LAST_UPDATE: "novoc_LAST_UPDATE",
-  };
-
-  // ==================== 数据变量（运行时赋值，按表注册表初始化） ====================
-  const RUNTIME_DATA = Object.fromEntries(
-    TABLES.map((t) => [t.key, isListTable(t) ? new Set() : {}]),
-  );
-
-  // ==================== 默认数据 ====================
-  // 各表默认值内联在 TABLES 注册表的 default 字段中（拉取失败/缓存缺失时兜底）。
-
-  // ==================== 数据同步状态显示 ====================
-
-  let msgContainer = null;
-  let syncCooldown = false;
-
-  /**
-   * 获取状态显示容器的父元素
-   */
-  function getStatusContainerParent() {
-    const linksWrap = document.querySelector(".links-top-wrap");
-    if (linksWrap) {
-      return linksWrap;
-    }
-    const linksList = document.querySelector("#top-page-links-list");
-    if (linksList) {
-      return linksList;
-    }
-    const h4 = document.querySelector("#skip-to-content");
-    if (h4) {
-      const contentTitle = h4.closest(".content-title");
-      if (contentTitle) return contentTitle;
-    }
-    return document.body;
-  }
-
-  /**
-   * 创建数据同步状态显示容器
-   */
-  function createStatusContainer() {
-    // 检查DOM中是否已存在按钮（页面刷新/切换时复用）
-    const existingContainer = document.getElementById("novoc-sync-status");
-    if (existingContainer) {
-      msgContainer = existingContainer;
-      return msgContainer;
-    }
-
-    if (msgContainer) return msgContainer;
-    msgContainer = document.createElement("div");
-    msgContainer.id = "novoc-sync-status";
-    Object.assign(msgContainer.style, {
-      display: "inline-flex",
-      alignItems: "center",
-      padding: "3px 8px",
-      marginLeft: "60px",
-      borderRadius: "4px",
-      fontSize: "12px",
-      color: "#fff",
-      fontFamily: "inherit",
-      cursor: "pointer",
-      flexShrink: "0",
-    });
-
-    // 添加样式
-    if (!document.getElementById("novoc-sync-style")) {
-      const style = document.createElement("style");
-      style.id = "novoc-sync-style";
-      style.textContent = `
-        #novoc-sync-status {
-          max-width: 100px;
-          flex-shrink: 0;
-          overflow: hidden;
-          justify-content: center;
-        }
-        #novoc-sync-status .novoc-status-text {
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          flex-shrink: 0;
-        }
-        #novoc-sync-status .novoc-status-time {
-          font-size: 10px;
-          opacity: 0.8;
-          margin-left: 4px;
-          white-space: nowrap;
-          flex-shrink: 0;
-        }
-      `;
-      document.head.appendChild(style);
-    }
-
-    const parent = getStatusContainerParent();
-    // 插入到 #top-page-links-list 之后（作为兄弟元素）
-    const linksList = parent.querySelector("#top-page-links-list");
-    if (linksList && linksList.nextSibling) {
-      parent.insertBefore(msgContainer, linksList.nextSibling);
-    } else if (linksList) {
-      parent.insertBefore(msgContainer, linksList.nextSibling);
-    } else {
-      parent.insertBefore(msgContainer, parent.firstChild);
-    }
-    return msgContainer;
-  }
-
-  function showLoadingMessage() {
-    const container = createStatusContainer();
-    container.style.background = "#4682b4";
-    container.innerHTML = `<span class="novoc-status-text">加载中...</span>`;
-    container.style.cursor = "default";
-    container.onclick = null;
-    container.style.display = "flex";
-  }
-
-  function showSuccessMessage(showTimestamp = false) {
-    const container = createStatusContainer();
-    container.style.background = "#62a362";
-
-    let innerHTML = '<span class="novoc-status-text">已加载</span>';
-
-    if (showTimestamp) {
-      const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
-      const agoStr = lastUpdate ? getTimeAgo(lastUpdate) : "从未更新";
-      innerHTML += `<span class="novoc-status-time">${agoStr}</span>`;
-    }
-
-    container.innerHTML = innerHTML;
-    container.title = "点击手动同步数据";
-    container.style.cursor = "pointer";
-    container.onclick = onManualSyncClick;
-    container.style.display = "flex";
-  }
-
-  function showErrorMessage(usingOldData = false) {
-    const container = createStatusContainer();
-    container.style.background = "#c92a2a";
-    const text = usingOldData ? "失败 · 当前使用旧数据" : "失败";
-    container.innerHTML = `<span class="novoc-status-text">${text}</span>`;
-    container.title = "点击手动同步数据";
-    container.style.cursor = "pointer";
-    container.onclick = onManualSyncClick;
-    container.style.display = "flex";
-  }
-
-  /**
-   * 拉取失败提示：有旧缓存时明确告知正在使用旧数据，避免静默退回内置默认权重。
-   */
-  function showFetchFailureMessage() {
-    // 五张表任一有旧数据即视为可回退，不只检查 INFLUENCE：
-    // 名单类 OC 常无权重数据，但仍有可复用的旧名单缓存。
-    // 存储形状由表声明描述：名单表存数组，映射表存对象。
-    const hasEntries = (table) => {
-      const value = GM_getValue(tableStorageKey(table), null);
-      if (value === null || value === undefined) return false;
-      if (isListTable(table)) {
-        return Array.isArray(value) && value.length > 0;
-      }
-      if (typeof value === "object") return Object.keys(value).length > 0;
-      return true;
-    };
-    const hasOldData = TABLES.some(hasEntries);
-    showErrorMessage(hasOldData);
-  }
-
-  /**
-   * 处理手动同步点击
-   */
-  async function onManualSyncClick() {
-    if (syncCooldown) return;
-    syncCooldown = true;
-    setTimeout(() => {
-      syncCooldown = false;
-    }, 500);
-
-    console.log(`[数据] 手动同步开始: ${DATA_CONFIG.url}`);
-    removeAllMessages();
-    showLoadingMessage();
-
-    const startedAt = Date.now();
-    let success = false;
-    try {
-      await fetchAllData();
-      success = true;
-    } catch (error) {
-      success = false;
-    }
-
-    // 保证「加载中...」至少可见一小段时间：CDN 秒回时用户否则会以为点击无效
-    const elapsed = Date.now() - startedAt;
-    if (elapsed < 600) {
-      await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
-    }
-
-    if (success) {
-      console.log("[数据] 手动同步成功");
-      showSuccessMessage(true);
-    } else {
-      console.error("[数据] 手动同步失败");
-      showFetchFailureMessage();
-    }
-
-    // 同步后重新加载数据（包含默认值检查）
-    loadDataFromStorage();
-    applyOverlays();
-  }
-
-  function removeAllMessages() {
-    // 检查DOM中是否已存在按钮，如果存在则显示出来
-    const existingContainer = document.getElementById("novoc-sync-status");
-    if (existingContainer) {
-      msgContainer = existingContainer;
-      msgContainer.style.display = "flex";
-      return;
-    }
-    if (msgContainer) {
-      msgContainer.style.display = "none";
-    }
-  }
-
-  function fetchRemoteData() {
-    const url = `${DATA_CONFIG.url}?t=${Date.now()}`;
-    return new Promise((resolve, reject) => {
-      GM_xmlhttpRequest({
-        method: "GET",
-        url: url,
-        responseType: "text", // 强制设置为 text，避免 arraybuffer 问题
-        onload: function (response) {
-          if (response.status < 200 || response.status >= 300) {
-            reject(new Error(`HTTP ${response.status}`));
-            return;
-          }
-          try {
-            resolve(JSON.parse(response.responseText));
-          } catch (e) {
-            reject(new Error("Failed to parse response"));
-          }
-        },
-        onerror: function (error) {
-          reject(new Error(`HTTP ${error.status || "request failed"}`));
-        },
-      });
-    });
-  }
-
-  function isValidTableData(table, data) {
-    if (isListTable(table)) return Array.isArray(data);
-    return data !== null && typeof data === "object" && !Array.isArray(data);
-  }
-
-  async function fetchAllData() {
-    if (isDebugMode) console.log("[数据] 开始获取远程数据...");
-
-    try {
-      const payload = await fetchRemoteData();
-      if (
-        payload === null ||
-        typeof payload !== "object" ||
-        Array.isArray(payload)
-      ) {
-        throw new Error("Invalid payload");
-      }
-
-      // 先校验全部表再统一写入：避免只写入一半的新数据
-      const stored = TABLES.map((table) => {
-        const data = payload[table.key];
-        if (!isValidTableData(table, data)) {
-          throw new Error(`Invalid table data: ${table.key}`);
-        }
-        return { table, data };
-      });
-      for (const { table, data } of stored) {
-        GM_setValue(tableStorageKey(table), data);
-      }
-      GM_setValue(GM_STORAGE_KEYS.LAST_UPDATE, Date.now());
-
-      if (isDebugMode) {
-        console.log(`[数据] 数据获取成功!`);
-        for (const { table, data } of stored) {
-          console.log(
-            `[数据]   - ${table.key}: ${tableCount(table, data)} ${
-              isListTable(table) ? "条" : "个OC"
-            }`,
-          );
-        }
-        console.log(`[数据]   - 更新时间: ${new Date().toLocaleString()}`);
-      }
-    } catch (error) {
-      console.error("[数据] 数据获取失败:", error);
-      throw error;
-    }
-  }
-
-  function loadDataFromStorage() {
-    // 读取 + 形状转换 + 单表默认兜底，按表声明泛化：
-    // 名单表（default 为数组）运行时转 Set；映射表原样使用，缺失时用声明默认值。
-    for (const table of TABLES) {
-      const data = GM_getValue(tableStorageKey(table), null);
-      RUNTIME_DATA[table.key] = isListTable(table)
-        ? new Set(data || table.default)
-        : data || table.default;
-    }
-
-    // 如果没有远程数据，使用默认数据
-    applyDefaultData();
-
-    const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
-
-    const lastUpdateStr = lastUpdate
-      ? new Date(lastUpdate).toLocaleString()
-      : "从未更新";
-    const agoStr = lastUpdate ? getTimeAgo(lastUpdate) : "";
-
-    if (isDebugMode) {
-      console.log("[数据] 从存储加载数据:");
-      for (const table of TABLES) {
-        const value = RUNTIME_DATA[table.key];
-        console.log(
-          `[数据]   - ${table.key}: ${tableCount(table, value)} ${
-            isListTable(table) ? "条" : "个OC"
-          }`,
-        );
-      }
-      console.log(`[数据]   - 上次更新: ${lastUpdateStr} (${agoStr})`);
-    }
-  }
-
-  function applyDefaultData() {
-    // 兜底判定沿用既有口径：只看参与判定的三张主数据表（gatesDefault）是否全空。
-    const isEmpty = (table) => {
-      const value = RUNTIME_DATA[table.key];
-      return isListTable(table)
-        ? value.size === 0
-        : !value || Object.keys(value).length === 0;
-    };
-    const noRemoteData = TABLES.filter((t) => t.gatesDefault).every(isEmpty);
-
-    if (noRemoteData) {
-      if (isDebugMode) console.log("[数据] 远程数据为空，使用脚本内置默认数据");
-      for (const table of TABLES) {
-        RUNTIME_DATA[table.key] = isListTable(table)
-          ? new Set(table.default)
-          : table.default;
-      }
-    }
-  }
-
-  function getTimeAgo(timestamp) {
-    const diff = Date.now() - timestamp;
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-    if (days > 0) return `${days}天${hours}小时前`;
-    if (hours > 0) return `${hours}小时前`;
-    if (diff < 60 * 1000) return "刚刚";
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    return `${minutes}分钟前`;
-  }
-
-  function shouldRefreshData() {
-    const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
-    const hasData = GM_getValue(GM_STORAGE_KEYS.INFLUENCE, null) !== null;
-
-    if (!hasData) {
-      if (isDebugMode) console.log("[数据] 存储中无数据，需要获取");
-      return true;
-    }
-
-    if (!lastUpdate) {
-      if (isDebugMode) console.log("[数据] 存储中无时间戳，需要获取");
-      return true;
-    }
-
-    const cacheMs = DATA_CONFIG.cacheHours * 60 * 60 * 1000;
-    const isExpired = Date.now() - lastUpdate > cacheMs;
-
-    if (isExpired) {
-      if (isDebugMode)
-        console.log(
-          `[数据] 缓存已过期(超过${DATA_CONFIG.cacheHours}小时)，需要更新`,
-        );
-      // 保留旧数据：只有拉取成功才覆盖存储并刷新时间戳；
-      // 拉取失败时页面继续用旧权重，下次加载仍能识别为过期。
-      return true;
-    }
-
-    if (isDebugMode) console.log(`[数据] 缓存有效，无需更新`);
-    return false;
-  }
-
-  async function initData() {
-    window.__novocSyncClick = onManualSyncClick;
-    removeAllMessages();
-
-    // 并行执行：启动页面监听 + 数据获取
-    // 1. 先启动页面监听，立即响应页面变化
-    startWatchingForCrimesList(applyOverlays);
-
-    // 2. 同时加载本地数据（同步）
-    loadDataFromStorage();
-
-    // 3. 异步获取远程数据（不阻塞页面渲染）
-    if (shouldRefreshData()) {
-      showLoadingMessage();
-      // 不等待完成，先让页面显示
-      fetchAllData()
-        .then(() => {
-          showSuccessMessage(true);
-          // 数据更新后重新应用覆盖
-          loadDataFromStorage();
-          requestAnimationFrame(() => applyOverlays());
-        })
-        .catch((error) => {
-          showFetchFailureMessage();
-        });
-    } else {
-      showSuccessMessage(true);
-    }
-  }
-
   // ==================== 辅助工具函数 ====================
 
   // /**
@@ -643,33 +172,6 @@
       return null;
     }
     return RUNTIME_DATA.CPRRange[matchedCrime][jobName];
-  }
-
-  // /**
-  //  * 获取玩家在指定岗位的 CPR（成功率）数值
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {number|null} 成功率（整数），若未找到返回 null
-  //  */
-  function getPlayerCPR(card, jobName) {
-    const jobElements = card.querySelectorAll(
-      SEL.jobWrapper,
-    );
-    for (const element of jobElements) {
-      const jobTitleEl = element.querySelector(
-        SEL.jobTitle,
-      );
-      if (jobTitleEl && jobTitleEl.textContent.trim() === jobName) {
-        const successChanceEl = element.querySelector(
-          SEL.successChance,
-        );
-        if (successChanceEl) {
-          return parseInt(successChanceEl.textContent.trim(), 10);
-        }
-        break;
-      }
-    }
-    return null;
   }
 
   // /**
@@ -772,21 +274,6 @@
     }
 
     return null;
-  }
-
-  // /**
-  //  * 获取空转信息
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @returns {Object|null} { idleDays: number, waitingCount: number }
-  //  */
-  function getIdleInfo(card) {
-    const timerEl = card.querySelector(SEL.timer);
-    const remaining = timerEl ? timerEl.textContent.trim() : "";
-    if (!remaining) return null;
-    const waitingCount = card.querySelectorAll(SEL.waitingJoin).length;
-
-    const idleDays = getIdleDays(remaining, waitingCount);
-    return { idleDays, waitingCount };
   }
 
   // /**
@@ -1003,21 +490,6 @@
   // ==================== 状态判断 ====================
 
   // /**
-  //  * 获取卡片当前状态
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @returns {string} 状态字符串（paused/active/recruiting/expiring/member unavailable/空字符串）
-  //  */
-  function getStatus(card) {
-    const phase = card.querySelector(SEL.phase);
-    if (!phase) return "";
-    const icon = phase.querySelector(
-      SEL.statusIcon,
-    );
-    if (icon) return icon.getAttribute("aria-label");
-    return "";
-  }
-
-  // /**
   //  * 状态对应的图标文字
   //  * @param {string} status - 状态
   //  * @returns {string} 带图标的文字
@@ -1045,13 +517,108 @@
     return "#033649";
   }
 
-  // ==================== 核心功能函数 ====================
+  // /**
+  //  * 检查OC是否存在"无planning有玩家"的岗位
+  //  * 根据当前页签决定是否置顶：
+  //  * - Recruiting页签：无planning有玩家的OC不置顶
+  //  * - Planning页签：无planning有玩家的OC置顶
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @returns {boolean} true表示存在异常岗位需要置顶
+  //  */
+  function hasInvalidPlanningSlots(card) {
+    const currentTab = getCurrentTab();
+
+    // Recruiting和Completed页签：不置顶
+    if (currentTab === "recruiting" || currentTab === "completed") {
+      return false;
+    }
+
+    // Planning页签：检查是否有异常岗位
+    const wrappers = card.querySelectorAll(
+      SEL.jobWrapper,
+    );
+
+    for (const wrapper of wrappers) {
+      const slotIcon = wrapper.querySelector(
+        SEL.slotIcon,
+      );
+      const slotBody = wrapper.querySelector(
+        SEL.slotBody,
+      );
+
+      if (!slotIcon || !slotBody) continue;
+
+      const hasPlanning =
+        slotIcon.querySelector(SEL.planning) !== null;
+      const hasValidSlot =
+        slotBody.matches(SEL.validSlot);
+
+      if (!hasPlanning && hasValidSlot) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ==================== DOM 事实读取 ====================
 
   // /**
-  //  * 为卡片中每个岗位添加权重角标（右下角）
-  //  * 根据 CPR 范围设置不同背景色
+  //  * 获取玩家在指定岗位的 CPR（成功率）数值
   //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {string} jobName - 岗位名称
+  //  * @returns {number|null} 成功率（整数），若未找到返回 null
   //  */
+  function getPlayerCPR(card, jobName) {
+    const jobElements = card.querySelectorAll(
+      SEL.jobWrapper,
+    );
+    for (const element of jobElements) {
+      const jobTitleEl = element.querySelector(
+        SEL.jobTitle,
+      );
+      if (jobTitleEl && jobTitleEl.textContent.trim() === jobName) {
+        const successChanceEl = element.querySelector(
+          SEL.successChance,
+        );
+        if (successChanceEl) {
+          return parseInt(successChanceEl.textContent.trim(), 10);
+        }
+        break;
+      }
+    }
+    return null;
+  }
+
+  // /**
+  //  * 获取空转信息
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @returns {Object|null} { idleDays: number, waitingCount: number }
+  //  */
+  function getIdleInfo(card) {
+    const timerEl = card.querySelector(SEL.timer);
+    const remaining = timerEl ? timerEl.textContent.trim() : "";
+    if (!remaining) return null;
+    const waitingCount = card.querySelectorAll(SEL.waitingJoin).length;
+
+    const idleDays = getIdleDays(remaining, waitingCount);
+    return { idleDays, waitingCount };
+  }
+
+  // /**
+  //  * 获取卡片当前状态
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @returns {string} 状态字符串（paused/active/recruiting/expiring/member unavailable/空字符串）
+  //  */
+  function getStatus(card) {
+    const phase = card.querySelector(SEL.phase);
+    if (!phase) return "";
+    const icon = phase.querySelector(
+      SEL.statusIcon,
+    );
+    if (icon) return icon.getAttribute("aria-label");
+    return "";
+  }
+
   // ==================== 槽位读取原语 ====================
   // /**
   //  * 读取卡片的全部槽位上下文——渲染层唯一的槽位 DOM 读取入口。
@@ -1089,93 +656,468 @@
   const readJoinableSlots = (card) =>
     readSlots(card).filter((s) => s.joinable);
 
-  function applyCornerNumbers(card) {
-    const notOpening = card.querySelector(
-      SEL.notOpening,
-    );
-    if (!notOpening) return;
-
-    const titleEl = card.querySelector(
-      SEL.panelTitle,
-    );
-    const crimeName = titleEl ? titleEl.textContent.trim() : "Unknown";
-
-    // 允许徽标出格
-    notOpening.style.overflow = "visible";
-
-    for (const { slot: child, jobName: slotJobName } of readSlots(card)) {
-      const cs = getComputedStyle(child);
-      if (cs.position === "static") child.style.position = "relative";
-      child.style.overflow = "visible";
-
-      const jobName = slotJobName ?? "Unknown";
-      const jobInfluence = Math.round(getInfluence(crimeName, jobName));
-
-      // 移除旧徽标
-      child.querySelectorAll(".oc-corner-index").forEach((n) => n.remove());
-
-      const badge = document.createElement("div");
-      badge.className = "oc-corner-index";
-      badge.textContent = jobInfluence.toString();
-
-      let bgColor = COLORS.CPR.default; // 默认黑色
-      const cprStatus = checkCPRRangeStatus(card, crimeName, jobName);
-
-      if (cprStatus === null) {
-        bgColor = COLORS.CPR.default;
-      } else if (cprStatus === "yellow") {
-        bgColor = COLORS.CPR.yellow;
-      } else if (cprStatus === "green") {
-        bgColor = COLORS.CPR.green;
-      } else if (cprStatus === "red") {
-        bgColor = COLORS.CPR.red;
+  // /**
+  //  * 检查当前OC页签状态
+  //  * @returns {string} 当前激活的页签：'recruiting' | 'planning' | 'completed' | 'unknown'
+  //  */
+  function getCurrentTab() {
+    const buttons = document.querySelectorAll(SEL.tabButton);
+    for (const btn of buttons) {
+      if (btn.matches(SEL.tabActive)) {
+        const tabName = btn.querySelector(SEL.tabName);
+        if (tabName) {
+          const text = tabName.textContent.trim().toLowerCase();
+          if (text.includes("recruiting")) return "recruiting";
+          if (text.includes("planning")) return "planning";
+          if (text.includes("completed")) return "completed";
+        }
       }
+    }
+    return "unknown";
+  }
 
-      Object.assign(badge.style, {
-        position: "absolute",
-        right: "-6px",
-        bottom: "-6px",
-        zIndex: "5",
-        padding: "2px 6px",
-        lineHeight: "1",
-        fontSize: "12px",
-        fontWeight: "700",
-        color: "#fff",
-        background: bgColor,
-        borderRadius: "999px",
-        boxShadow: "0 0 0 2px rgba(0,0,0,0.35)",
-        pointerEvents: "auto",
-        userSelect: "none",
+  // ==================== 远程数据源配置（jsDelivr 镜像） ====================
+  const DATA_CONFIG = {
+    url: "https://cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json",
+    cacheHours: 1, // 缓存时间（小时），改为1小时同步一次
+  };
+
+  // ==================== 表注册表（五张数据表的单一声明源） ====================
+  // 每张表的 key、存储默认值只在此声明一次；拉取汇总、存储、加载读取、失败检查、
+  // 默认值兜底全部按本注册表泛化循环。
+  // 存储形状由 default 描述：数组 = 名单表（运行时转 Set），对象 = 映射表
+  // （运行时原样使用），代码里不再有形状分支。
+  // gatesDefault：参与「是否完全没有远程数据」的兜底判定。沿用既有口径——
+  // 只看 OC_NOT_DO / INFLUENCE / CPRRange 三张主数据表，全空时把全部表重置为
+  // 各自 default（含名单/关注表），判定集合不随泛化改变。
+  const TABLES = [
+    {
+      key: "OC_NOT_DO", // 始终置底的特殊OC
+      default: [],
+      gatesDefault: true,
+    },
+    {
+      key: "INFLUENCE",
+      default: {},
+      gatesDefault: true,
+    },
+    {
+      key: "CPRRange",
+      default: {},
+      gatesDefault: true,
+    },
+    {
+      key: "RESTRICTION_OC_LIST", // 动态限制OC（无成员时置底）
+      default: [],
+    },
+    {
+      key: "MANAGER_CARE", // 管理员关注的OC（参与犯罪名匹配）
+      default: [],
+    },
+  ];
+
+  // GM 存储键约定：表数据为 novoc_<key>。
+  const tableStorageKey = (table) => `novoc_${table.key}`;
+
+  // 表形状问询：名单表（default 为数组）运行时为 Set，映射表运行时为对象。
+  const isListTable = (table) => Array.isArray(table.default);
+
+  // 表数据条目数：运行时 Set 取 size，原始数组（fetch 侧）取 length，映射表取 keys。
+  const tableCount = (table, value) =>
+    isListTable(table)
+      ? value.size ?? value.length
+      : Object.keys(value).length;
+
+  const GM_STORAGE_KEYS = {
+    ...Object.fromEntries(TABLES.map((t) => [t.key, tableStorageKey(t)])),
+    LAST_UPDATE: "novoc_LAST_UPDATE",
+  };
+
+  // ==================== 数据变量（运行时赋值，按表注册表初始化） ====================
+  const RUNTIME_DATA = Object.fromEntries(
+    TABLES.map((t) => [t.key, isListTable(t) ? new Set() : {}]),
+  );
+
+  // ==================== 默认数据 ====================
+  // 各表默认值内联在 TABLES 注册表的 default 字段中（拉取失败/缓存缺失时兜底）。
+
+  function fetchRemoteData() {
+    const url = `${DATA_CONFIG.url}?t=${Date.now()}`;
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method: "GET",
+        url: url,
+        responseType: "text", // 强制设置为 text，避免 arraybuffer 问题
+        onload: function (response) {
+          if (response.status < 200 || response.status >= 300) {
+            reject(new Error(`HTTP ${response.status}`));
+            return;
+          }
+          try {
+            resolve(JSON.parse(response.responseText));
+          } catch (e) {
+            reject(new Error("Failed to parse response"));
+          }
+        },
+        onerror: function (error) {
+          reject(new Error(`HTTP ${error.status || "request failed"}`));
+        },
       });
+    });
+  }
 
-      // 添加悬停提示（仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效）
-      const statusInfo = getJobStatusInfo(card, crimeName, jobName);
-      if (statusInfo) {
-        badge.title = statusInfo;
+  function isValidTableData(table, data) {
+    if (isListTable(table)) return Array.isArray(data);
+    return data !== null && typeof data === "object" && !Array.isArray(data);
+  }
+
+  async function fetchAllData() {
+    if (isDebugMode) console.log("[数据] 开始获取远程数据...");
+
+    try {
+      const payload = await fetchRemoteData();
+      if (
+        payload === null ||
+        typeof payload !== "object" ||
+        Array.isArray(payload)
+      ) {
+        throw new Error("Invalid payload");
       }
 
-      child.appendChild(badge);
+      // 先校验全部表再统一写入：避免只写入一半的新数据
+      const stored = TABLES.map((table) => {
+        const data = payload[table.key];
+        if (!isValidTableData(table, data)) {
+          throw new Error(`Invalid table data: ${table.key}`);
+        }
+        return { table, data };
+      });
+      for (const { table, data } of stored) {
+        GM_setValue(tableStorageKey(table), data);
+      }
+      GM_setValue(GM_STORAGE_KEYS.LAST_UPDATE, Date.now());
+
+      if (isDebugMode) {
+        console.log(`[数据] 数据获取成功!`);
+        for (const { table, data } of stored) {
+          console.log(
+            `[数据]   - ${table.key}: ${tableCount(table, data)} ${
+              isListTable(table) ? "条" : "个OC"
+            }`,
+          );
+        }
+        console.log(`[数据]   - 更新时间: ${new Date().toLocaleString()}`);
+      }
+    } catch (error) {
+      console.error("[数据] 数据获取失败:", error);
+      throw error;
     }
   }
 
-  // 已挂倒计时监听的卡片，供移除时断开
-  const cardsWithTimerObserver = new Set();
+  function loadDataFromStorage() {
+    // 读取 + 形状转换 + 单表默认兜底，按表声明泛化：
+    // 名单表（default 为数组）运行时转 Set；映射表原样使用，缺失时用声明默认值。
+    for (const table of TABLES) {
+      const data = GM_getValue(tableStorageKey(table), null);
+      RUNTIME_DATA[table.key] = isListTable(table)
+        ? new Set(data || table.default)
+        : data || table.default;
+    }
 
-  // /**
-  //  * 释放卡片的倒计时 MutationObserver：断开、置空、移出登记表。
-  //  * 除 updateOverlay 内的创建处外，它是唯一读写 _ocOverlay._observer 的位置。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  */
-  function releaseTimerObserver(card) {
-    const scenario = card.querySelector(SEL.scenario);
-    const observer =
-      scenario && scenario._ocOverlay && scenario._ocOverlay._observer;
-    if (observer) observer.disconnect();
-    // 置空 _observer：卡片若被重新插入，重建条件 !o._observer 才能成立；
-    // 卡片 ID 的归还由调用方 disconnectDetachedCardObservers 负责。
-    if (scenario && scenario._ocOverlay) scenario._ocOverlay._observer = null;
-    cardsWithTimerObserver.delete(card);
+    // 如果没有远程数据，使用默认数据
+    applyDefaultData();
+
+    const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
+
+    const lastUpdateStr = lastUpdate
+      ? new Date(lastUpdate).toLocaleString()
+      : "从未更新";
+    const agoStr = lastUpdate ? getTimeAgo(lastUpdate) : "";
+
+    if (isDebugMode) {
+      console.log("[数据] 从存储加载数据:");
+      for (const table of TABLES) {
+        const value = RUNTIME_DATA[table.key];
+        console.log(
+          `[数据]   - ${table.key}: ${tableCount(table, value)} ${
+            isListTable(table) ? "条" : "个OC"
+          }`,
+        );
+      }
+      console.log(`[数据]   - 上次更新: ${lastUpdateStr} (${agoStr})`);
+    }
   }
+
+  function applyDefaultData() {
+    // 兜底判定沿用既有口径：只看参与判定的三张主数据表（gatesDefault）是否全空。
+    const isEmpty = (table) => {
+      const value = RUNTIME_DATA[table.key];
+      return isListTable(table)
+        ? value.size === 0
+        : !value || Object.keys(value).length === 0;
+    };
+    const noRemoteData = TABLES.filter((t) => t.gatesDefault).every(isEmpty);
+
+    if (noRemoteData) {
+      if (isDebugMode) console.log("[数据] 远程数据为空，使用脚本内置默认数据");
+      for (const table of TABLES) {
+        RUNTIME_DATA[table.key] = isListTable(table)
+          ? new Set(table.default)
+          : table.default;
+      }
+    }
+  }
+
+  function getTimeAgo(timestamp) {
+    const diff = Date.now() - timestamp;
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    if (days > 0) return `${days}天${hours}小时前`;
+    if (hours > 0) return `${hours}小时前`;
+    if (diff < 60 * 1000) return "刚刚";
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    return `${minutes}分钟前`;
+  }
+
+  function shouldRefreshData() {
+    const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
+    const hasData = GM_getValue(GM_STORAGE_KEYS.INFLUENCE, null) !== null;
+
+    if (!hasData) {
+      if (isDebugMode) console.log("[数据] 存储中无数据，需要获取");
+      return true;
+    }
+
+    if (!lastUpdate) {
+      if (isDebugMode) console.log("[数据] 存储中无时间戳，需要获取");
+      return true;
+    }
+
+    const cacheMs = DATA_CONFIG.cacheHours * 60 * 60 * 1000;
+    const isExpired = Date.now() - lastUpdate > cacheMs;
+
+    if (isExpired) {
+      if (isDebugMode)
+        console.log(
+          `[数据] 缓存已过期(超过${DATA_CONFIG.cacheHours}小时)，需要更新`,
+        );
+      // 保留旧数据：只有拉取成功才覆盖存储并刷新时间戳；
+      // 拉取失败时页面继续用旧权重，下次加载仍能识别为过期。
+      return true;
+    }
+
+    if (isDebugMode) console.log(`[数据] 缓存有效，无需更新`);
+    return false;
+  }
+
+  // ==================== 数据同步状态显示 ====================
+
+  let msgContainer = null;
+  let syncCooldown = false;
+
+  /**
+   * 获取状态显示容器的父元素
+   */
+  function getStatusContainerParent() {
+    const linksWrap = document.querySelector(".links-top-wrap");
+    if (linksWrap) {
+      return linksWrap;
+    }
+    const linksList = document.querySelector("#top-page-links-list");
+    if (linksList) {
+      return linksList;
+    }
+    const h4 = document.querySelector("#skip-to-content");
+    if (h4) {
+      const contentTitle = h4.closest(".content-title");
+      if (contentTitle) return contentTitle;
+    }
+    return document.body;
+  }
+
+  /**
+   * 创建数据同步状态显示容器
+   */
+  function createStatusContainer() {
+    // 检查DOM中是否已存在按钮（页面刷新/切换时复用）
+    const existingContainer = document.getElementById("novoc-sync-status");
+    if (existingContainer) {
+      msgContainer = existingContainer;
+      return msgContainer;
+    }
+
+    if (msgContainer) return msgContainer;
+    msgContainer = document.createElement("div");
+    msgContainer.id = "novoc-sync-status";
+    Object.assign(msgContainer.style, {
+      display: "inline-flex",
+      alignItems: "center",
+      padding: "3px 8px",
+      marginLeft: "60px",
+      borderRadius: "4px",
+      fontSize: "12px",
+      color: "#fff",
+      fontFamily: "inherit",
+      cursor: "pointer",
+      flexShrink: "0",
+    });
+
+    // 添加样式
+    if (!document.getElementById("novoc-sync-style")) {
+      const style = document.createElement("style");
+      style.id = "novoc-sync-style";
+      style.textContent = `
+        #novoc-sync-status {
+          max-width: 100px;
+          flex-shrink: 0;
+          overflow: hidden;
+          justify-content: center;
+        }
+        #novoc-sync-status .novoc-status-text {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          flex-shrink: 0;
+        }
+        #novoc-sync-status .novoc-status-time {
+          font-size: 10px;
+          opacity: 0.8;
+          margin-left: 4px;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const parent = getStatusContainerParent();
+    // 插入到 #top-page-links-list 之后（作为兄弟元素）
+    const linksList = parent.querySelector("#top-page-links-list");
+    if (linksList && linksList.nextSibling) {
+      parent.insertBefore(msgContainer, linksList.nextSibling);
+    } else if (linksList) {
+      parent.insertBefore(msgContainer, linksList.nextSibling);
+    } else {
+      parent.insertBefore(msgContainer, parent.firstChild);
+    }
+    return msgContainer;
+  }
+
+  function showLoadingMessage() {
+    const container = createStatusContainer();
+    container.style.background = "#4682b4";
+    container.innerHTML = `<span class="novoc-status-text">加载中...</span>`;
+    container.style.cursor = "default";
+    container.onclick = null;
+    container.style.display = "flex";
+  }
+
+  function showSuccessMessage(showTimestamp = false) {
+    const container = createStatusContainer();
+    container.style.background = "#62a362";
+
+    let innerHTML = '<span class="novoc-status-text">已加载</span>';
+
+    if (showTimestamp) {
+      const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
+      const agoStr = lastUpdate ? getTimeAgo(lastUpdate) : "从未更新";
+      innerHTML += `<span class="novoc-status-time">${agoStr}</span>`;
+    }
+
+    container.innerHTML = innerHTML;
+    container.title = "点击手动同步数据";
+    container.style.cursor = "pointer";
+    container.onclick = onManualSyncClick;
+    container.style.display = "flex";
+  }
+
+  function showErrorMessage(usingOldData = false) {
+    const container = createStatusContainer();
+    container.style.background = "#c92a2a";
+    const text = usingOldData ? "失败 · 当前使用旧数据" : "失败";
+    container.innerHTML = `<span class="novoc-status-text">${text}</span>`;
+    container.title = "点击手动同步数据";
+    container.style.cursor = "pointer";
+    container.onclick = onManualSyncClick;
+    container.style.display = "flex";
+  }
+
+  /**
+   * 拉取失败提示：有旧缓存时明确告知正在使用旧数据，避免静默退回内置默认权重。
+   */
+  function showFetchFailureMessage() {
+    // 五张表任一有旧数据即视为可回退，不只检查 INFLUENCE：
+    // 名单类 OC 常无权重数据，但仍有可复用的旧名单缓存。
+    // 存储形状由表声明描述：名单表存数组，映射表存对象。
+    const hasEntries = (table) => {
+      const value = GM_getValue(tableStorageKey(table), null);
+      if (value === null || value === undefined) return false;
+      if (isListTable(table)) {
+        return Array.isArray(value) && value.length > 0;
+      }
+      if (typeof value === "object") return Object.keys(value).length > 0;
+      return true;
+    };
+    const hasOldData = TABLES.some(hasEntries);
+    showErrorMessage(hasOldData);
+  }
+
+  /**
+   * 处理手动同步点击
+   */
+  async function onManualSyncClick() {
+    if (syncCooldown) return;
+    syncCooldown = true;
+    setTimeout(() => {
+      syncCooldown = false;
+    }, 500);
+
+    console.log(`[数据] 手动同步开始: ${DATA_CONFIG.url}`);
+    removeAllMessages();
+    showLoadingMessage();
+
+    const startedAt = Date.now();
+    let success = false;
+    try {
+      await fetchAllData();
+      success = true;
+    } catch (error) {
+      success = false;
+    }
+
+    // 保证「加载中...」至少可见一小段时间：CDN 秒回时用户否则会以为点击无效
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < 600) {
+      await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
+    }
+
+    if (success) {
+      console.log("[数据] 手动同步成功");
+      showSuccessMessage(true);
+    } else {
+      console.error("[数据] 手动同步失败");
+      showFetchFailureMessage();
+    }
+
+    // 同步后重新加载数据（包含默认值检查）
+    loadDataFromStorage();
+    applyOverlays();
+  }
+
+  function removeAllMessages() {
+    // 检查DOM中是否已存在按钮，如果存在则显示出来
+    const existingContainer = document.getElementById("novoc-sync-status");
+    if (existingContainer) {
+      msgContainer = existingContainer;
+      msgContainer.style.display = "flex";
+      return;
+    }
+    if (msgContainer) {
+      msgContainer.style.display = "none";
+    }
+  }
+
+  // ==================== 覆盖层 ====================
 
   // /**
   //  * 为卡片创建简化覆盖层（若不存在且卡片未失败/成功）
@@ -1356,17 +1298,6 @@
   }
 
   // /**
-  //  * 覆盖层之外的 applier 共享尾段：renderOverlay 与 applyCardOverlays 的
-  //  * 兜底分支共用，新增 applier 只需改这一处（角标另行处理，见各调用点）。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  */
-  function applySlotAppliers(card) {
-    disableJoinButtons(card);
-    applyJoinButtonHighlights(card);
-    applyPlanningIconCheck(card);
-  }
-
-  // /**
   //  * 读取卡片的覆盖层元素对象；覆盖层不存在（失败/成功卡片、未启用）时返回 null。
   //  * updateOverlay 与 applyCardOverlays 兜底分支共用同一守卫口径。
   //  * @param {Element} card - 犯罪卡片元素
@@ -1403,6 +1334,94 @@
       });
       cardsWithTimerObserver.add(card);
     }
+  }
+
+  // ==================== appliers ====================
+
+  // /**
+  //  * 为卡片中每个岗位添加权重角标（右下角）
+  //  * 根据 CPR 范围设置不同背景色
+  //  * @param {Element} card - 犯罪卡片元素
+  //  */
+
+  function applyCornerNumbers(card) {
+    const notOpening = card.querySelector(
+      SEL.notOpening,
+    );
+    if (!notOpening) return;
+
+    const titleEl = card.querySelector(
+      SEL.panelTitle,
+    );
+    const crimeName = titleEl ? titleEl.textContent.trim() : "Unknown";
+
+    // 允许徽标出格
+    notOpening.style.overflow = "visible";
+
+    for (const { slot: child, jobName: slotJobName } of readSlots(card)) {
+      const cs = getComputedStyle(child);
+      if (cs.position === "static") child.style.position = "relative";
+      child.style.overflow = "visible";
+
+      const jobName = slotJobName ?? "Unknown";
+      const jobInfluence = Math.round(getInfluence(crimeName, jobName));
+
+      // 移除旧徽标
+      child.querySelectorAll(".oc-corner-index").forEach((n) => n.remove());
+
+      const badge = document.createElement("div");
+      badge.className = "oc-corner-index";
+      badge.textContent = jobInfluence.toString();
+
+      let bgColor = COLORS.CPR.default; // 默认黑色
+      const cprStatus = checkCPRRangeStatus(card, crimeName, jobName);
+
+      if (cprStatus === null) {
+        bgColor = COLORS.CPR.default;
+      } else if (cprStatus === "yellow") {
+        bgColor = COLORS.CPR.yellow;
+      } else if (cprStatus === "green") {
+        bgColor = COLORS.CPR.green;
+      } else if (cprStatus === "red") {
+        bgColor = COLORS.CPR.red;
+      }
+
+      Object.assign(badge.style, {
+        position: "absolute",
+        right: "-6px",
+        bottom: "-6px",
+        zIndex: "5",
+        padding: "2px 6px",
+        lineHeight: "1",
+        fontSize: "12px",
+        fontWeight: "700",
+        color: "#fff",
+        background: bgColor,
+        borderRadius: "999px",
+        boxShadow: "0 0 0 2px rgba(0,0,0,0.35)",
+        pointerEvents: "auto",
+        userSelect: "none",
+      });
+
+      // 添加悬停提示（仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效）
+      const statusInfo = getJobStatusInfo(card, crimeName, jobName);
+      if (statusInfo) {
+        badge.title = statusInfo;
+      }
+
+      child.appendChild(badge);
+    }
+  }
+
+  // /**
+  //  * 覆盖层之外的 applier 共享尾段：renderOverlay 与 applyCardOverlays 的
+  //  * 兜底分支共用，新增 applier 只需改这一处（角标另行处理，见各调用点）。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  */
+  function applySlotAppliers(card) {
+    disableJoinButtons(card);
+    applyJoinButtonHighlights(card);
+    applyPlanningIconCheck(card);
   }
 
   // /**
@@ -1489,69 +1508,6 @@
   }
 
   // /**
-  //  * 检查当前OC页签状态
-  //  * @returns {string} 当前激活的页签：'recruiting' | 'planning' | 'completed' | 'unknown'
-  //  */
-  function getCurrentTab() {
-    const buttons = document.querySelectorAll(SEL.tabButton);
-    for (const btn of buttons) {
-      if (btn.matches(SEL.tabActive)) {
-        const tabName = btn.querySelector(SEL.tabName);
-        if (tabName) {
-          const text = tabName.textContent.trim().toLowerCase();
-          if (text.includes("recruiting")) return "recruiting";
-          if (text.includes("planning")) return "planning";
-          if (text.includes("completed")) return "completed";
-        }
-      }
-    }
-    return "unknown";
-  }
-
-  // /**
-  //  * 检查OC是否存在"无planning有玩家"的岗位
-  //  * 根据当前页签决定是否置顶：
-  //  * - Recruiting页签：无planning有玩家的OC不置顶
-  //  * - Planning页签：无planning有玩家的OC置顶
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @returns {boolean} true表示存在异常岗位需要置顶
-  //  */
-  function hasInvalidPlanningSlots(card) {
-    const currentTab = getCurrentTab();
-
-    // Recruiting和Completed页签：不置顶
-    if (currentTab === "recruiting" || currentTab === "completed") {
-      return false;
-    }
-
-    // Planning页签：检查是否有异常岗位
-    const wrappers = card.querySelectorAll(
-      SEL.jobWrapper,
-    );
-
-    for (const wrapper of wrappers) {
-      const slotIcon = wrapper.querySelector(
-        SEL.slotIcon,
-      );
-      const slotBody = wrapper.querySelector(
-        SEL.slotBody,
-      );
-
-      if (!slotIcon || !slotBody) continue;
-
-      const hasPlanning =
-        slotIcon.querySelector(SEL.planning) !== null;
-      const hasValidSlot =
-        slotBody.matches(SEL.validSlot);
-
-      if (!hasPlanning && hasValidSlot) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // /**
   //  * 禁用不应加入的 Join 按钮，并添加悬浮提示
   //  * - 特殊 OC 的所有 Join 按钮禁用
   //  * - 非特殊 OC 中 CPR 为红色且低于下限的岗位禁用
@@ -1619,6 +1575,45 @@
         }
       }
     });
+  }
+
+  /**
+   * 对单张犯罪卡片应用全部功能
+   * @param {Element} card - 犯罪卡片元素
+   * @param {boolean} isCompletedPage - 是否为 Completed 页签（只应用 CPR 角标）
+   */
+  function applyCardOverlays(card, isCompletedPage) {
+    applyCornerNumbers(card);
+    // Completed页面只需要CPR角标
+    if (isCompletedPage) return;
+
+    if (isShowOverlay) {
+      ensureOverlay(card);
+      updateOverlay(card);
+    }
+    // 覆盖层未能创建时（失败/成功卡片、isShowOverlay 关闭）renderOverlay
+    // 不会执行，此处兜底补跑其余 applier，保持原有行为面。
+    // 覆盖层存在时 renderOverlay 内已统一调用，不重复执行。
+    if (!getOverlayState(card)) {
+      applySlotAppliers(card);
+    }
+  }
+
+  /**
+   * 对当前所有犯罪卡片应用全部功能
+   */
+  function applyOverlays() {
+    const isCompletedPage = getCurrentTab() === "completed";
+
+    const cards = document.querySelectorAll("[data-oc-id]");
+    cards.forEach((card) => {
+      applyCardOverlays(card, isCompletedPage);
+    });
+    // Completed页面不执行排序
+    if (!isCompletedPage) {
+      // 排序使用requestAnimationFrame避免阻塞主线程
+      requestAnimationFrame(() => sortCrimeCards());
+    }
   }
 
   // ==================== 排序函数（基于可加入岗位） ====================
@@ -1734,43 +1729,25 @@
     cards.forEach((card) => container.appendChild(card));
   }
 
-  /**
-   * 对单张犯罪卡片应用全部功能
-   * @param {Element} card - 犯罪卡片元素
-   * @param {boolean} isCompletedPage - 是否为 Completed 页签（只应用 CPR 角标）
-   */
-  function applyCardOverlays(card, isCompletedPage) {
-    applyCornerNumbers(card);
-    // Completed页面只需要CPR角标
-    if (isCompletedPage) return;
+  // ==================== 观察者 ====================
 
-    if (isShowOverlay) {
-      ensureOverlay(card);
-      updateOverlay(card);
-    }
-    // 覆盖层未能创建时（失败/成功卡片、isShowOverlay 关闭）renderOverlay
-    // 不会执行，此处兜底补跑其余 applier，保持原有行为面。
-    // 覆盖层存在时 renderOverlay 内已统一调用，不重复执行。
-    if (!getOverlayState(card)) {
-      applySlotAppliers(card);
-    }
-  }
+  // 已挂倒计时监听的卡片，供移除时断开
+  const cardsWithTimerObserver = new Set();
 
-  /**
-   * 对当前所有犯罪卡片应用全部功能
-   */
-  function applyOverlays() {
-    const isCompletedPage = getCurrentTab() === "completed";
-
-    const cards = document.querySelectorAll("[data-oc-id]");
-    cards.forEach((card) => {
-      applyCardOverlays(card, isCompletedPage);
-    });
-    // Completed页面不执行排序
-    if (!isCompletedPage) {
-      // 排序使用requestAnimationFrame避免阻塞主线程
-      requestAnimationFrame(() => sortCrimeCards());
-    }
+  // /**
+  //  * 释放卡片的倒计时 MutationObserver：断开、置空、移出登记表。
+  //  * 除 updateOverlay 内的创建处外，它是唯一读写 _ocOverlay._observer 的位置。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  */
+  function releaseTimerObserver(card) {
+    const scenario = card.querySelector(SEL.scenario);
+    const observer =
+      scenario && scenario._ocOverlay && scenario._ocOverlay._observer;
+    if (observer) observer.disconnect();
+    // 置空 _observer：卡片若被重新插入，重建条件 !o._observer 才能成立；
+    // 卡片 ID 的归还由调用方 disconnectDetachedCardObservers 负责。
+    if (scenario && scenario._ocOverlay) scenario._ocOverlay._observer = null;
+    cardsWithTimerObserver.delete(card);
   }
 
   // ==================== 卡片列表出现/消失监听 ====================
@@ -1890,5 +1867,36 @@
   }
 
   // ==================== 启动脚本 ====================
+
+  async function initData() {
+    window.__novocSyncClick = onManualSyncClick;
+    removeAllMessages();
+
+    // 并行执行：启动页面监听 + 数据获取
+    // 1. 先启动页面监听，立即响应页面变化
+    startWatchingForCrimesList(applyOverlays);
+
+    // 2. 同时加载本地数据（同步）
+    loadDataFromStorage();
+
+    // 3. 异步获取远程数据（不阻塞页面渲染）
+    if (shouldRefreshData()) {
+      showLoadingMessage();
+      // 不等待完成，先让页面显示
+      fetchAllData()
+        .then(() => {
+          showSuccessMessage(true);
+          // 数据更新后重新应用覆盖
+          loadDataFromStorage();
+          requestAnimationFrame(() => applyOverlays());
+        })
+        .catch((error) => {
+          showFetchFailureMessage();
+        });
+    } else {
+      showSuccessMessage(true);
+    }
+  }
+
   initData();
 })();
