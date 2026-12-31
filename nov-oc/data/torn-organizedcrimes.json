@@ -1,0 +1,2465 @@
+{
+  "organizedcrimes": [
+    {
+      "name": "First Aid and Abet",
+      "description": "First responders are attacked every day in Torn City, and today is no exception. Unfortunately, EMTs are getting wise to the tactics used by robbers, and not only are they armed, but their supplies are often locked up tight. The plan is to place a fake call to the emergency services and draw an ambulance into an ambush. When the EMTs show up, you’ll stage a health emergency to distract them while you break into their medical stores.",
+      "difficulty": 1,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P1",
+            "label": "Picklock",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1203,
+            "name": "Lockpicks",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Decoy",
+          "position_info": {
+            "id": "P2",
+            "label": "Decoy",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1217,
+            "name": "Shaving Foam",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Pickpocket",
+          "position_info": {
+            "id": "P3",
+            "label": "Pickpocket",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Mob Mentality",
+      "description": "A group of pranksters has organized a flash mob at the local mall. Take advantage of the confusion by using the event as cover to steal luxury goods. Posing as flash mobbers, you'll weave through the throngs of people, moving swiftly from store to store. While mall security is distracted by the chaos, your crew will loot the joint, turning the spectacle into a lucrative operation. Stay sharp and act fast—and don't get caught up in the crowd!",
+      "difficulty": 1,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P1",
+            "label": "Looter #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 568,
+            "name": "Jemmy",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P2",
+            "label": "Looter #2",
+            "number": 2
+          },
+          "required_item": null
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P3",
+            "label": "Looter #3",
+            "number": 3
+          },
+          "required_item": {
+            "id": 568,
+            "name": "Jemmy",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P4",
+            "label": "Looter #4",
+            "number": 4
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Pet Project",
+      "description": "Some people pay a lot of money for their fancy pets, and they’ll pay even more if their lives are threatened. These pampered pooches enjoy a life of luxury most can only dream of. Imagine how distraught their owners will be upon discovering their beloved pets are missing. When the owners have gone out for the evening, we'll swoop in and steal both dogs. The ransom we can demand for these expensive breeds will make it all worthwhile.",
+      "difficulty": 1,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Kidnapper",
+          "position_info": {
+            "id": "P1",
+            "label": "Kidnapper",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1361,
+            "name": "Dog Treats",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1362,
+            "name": "Net",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P3",
+            "label": "Picklock",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1203,
+            "name": "Lockpicks",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Best of the Lot",
+      "description": "A wealthy Arab sheikh has had his luxury car impounded for unpaid parking fines. The billionaire playboy abandoned the car and returned to his home country, leaving it ripe for the taking. Your mission: break into the impound lot, locate the vehicle, and drive it off without tripping the alarm. If things go sideways, a quick flash of a police badge should clear the way.",
+      "difficulty": 2,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P1",
+            "label": "Picklock",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1203,
+            "name": "Lockpicks",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Car Thief",
+          "position_info": {
+            "id": "P2",
+            "label": "Car Thief",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P4",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1350,
+            "name": "Police Badge",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cash Me if You Can",
+      "description": "The broker has intercepted a cash delivery van on its way to the bank. The cash boxes are empty but the vehicle itself may prove useful. There is a brief window of opportunity to use the delivery van as cover to rob the ATMs at Loaners Bank. The robbery must take place at dawn, before the bank opens to the public, while minimal staff members are present.",
+      "difficulty": 2,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Thief",
+          "position_info": {
+            "id": "P1",
+            "label": "Thief #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1381,
+            "name": "ID Badge",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Thief",
+          "position_info": {
+            "id": "P2",
+            "label": "Thief #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1379,
+            "name": "ATM Key",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Lookout",
+          "position_info": {
+            "id": "P3",
+            "label": "Lookout",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Disorderly Conduct",
+      "description": "An environmental group called Destruction Insurrection is planning a protest in Torn City. Their demonstrations tend to be peaceful affairs, but our client wants you to change that to smear their movement. Your mission is to infiltrate the protest and escalate the situation by any means necessary. If the media show up, and they usually do, make sure you put on a show for them. A little looting is permitted, but your primary goal is to destroy, discredit, and defame.",
+      "difficulty": 2,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Vandal",
+          "position_info": {
+            "id": "P1",
+            "label": "Vandal",
+            "number": 1
+          },
+          "required_item": {
+            "id": 858,
+            "name": "Spray Paint : Pink",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Arsonist",
+          "position_info": {
+            "id": "P2",
+            "label": "Arsonist",
+            "number": 1
+          },
+          "required_item": {
+            "id": 742,
+            "name": "Molotov Cocktail",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": {
+            "id": 394,
+            "name": "Brick",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P4",
+            "label": "Looter",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1353,
+            "name": "Megaphone",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Thou Shalt Not Steal",
+      "description": "The Torn City Church pulls in serious money, and today, you’re taking your cut. Nobody expects anyone to be callous enough to rob a church during a funeral, so that’s exactly what you’ll do. Create a distraction, slip into the vestry, and take anything that isn’t nailed down. The back offices will be busy with vergers and choristers, so one of you will need to look the part to avoid being rumbled. And for Christ’s sake, don’t end up in a fight with Pastor Williams. That man is tougher than he looks, and even God himself can't help once he gets his hands on you.\n",
+      "difficulty": 2,
+      "spawn": {
+        "level": 1,
+        "name": "λ"
+      },
+      "scope": {
+        "cost": 1,
+        "return": 2
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P1",
+            "label": "Picklock",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1203,
+            "name": "Lockpicks",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Thief",
+          "position_info": {
+            "id": "P2",
+            "label": "Thief",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1313,
+            "name": "Cassock",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Pickpocket",
+          "position_info": {
+            "id": "P3",
+            "label": "Pickpocket",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1096,
+            "name": "Cell Phone",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gaslight the Way",
+      "description": "A wealthy older couple has been bragging about their expensive lifestyle on social media. It’s time to show them the error of their ways by ransacking their penthouse. To gain access, two of you will pose as the building's maintenance crew investigating a gas leak. With evidence of tampering conveniently \"discovered,\" they will be forced to call security, at which point the rest of the team will enter. Once the owners are out of the way, you'll have to work quickly to loot the place and escape before anyone alerts the real authorities.",
+      "difficulty": 3,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P1",
+            "label": "Imitator #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 643,
+            "name": "Construction Helmet",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P2",
+            "label": "Looter #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P3",
+            "label": "Imitator #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1381,
+            "name": "ID Badge",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P4",
+            "label": "Looter #2",
+            "number": 2
+          },
+          "required_item": null
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P5",
+            "label": "Imitator #3",
+            "number": 3
+          },
+          "required_item": {
+            "id": 1381,
+            "name": "ID Badge",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P6",
+            "label": "Looter #3",
+            "number": 3
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Market Forces",
+      "description": "We've been hired by Duke to collect protection money from a group of stubborn market traders. Not everyone will be willing to pay up, so don't be afraid to use intimidation to get what you want. Just be careful not to go too far as there could be undercover cops loitering in the area. If the feds show up, turn on the charm; a little kickback might just smooth things over.",
+      "difficulty": 3,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Enforcer",
+          "position_info": {
+            "id": "P1",
+            "label": "Enforcer",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Negotiator",
+          "position_info": {
+            "id": "P2",
+            "label": "Negotiator",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Lookout",
+          "position_info": {
+            "id": "P3",
+            "label": "Lookout",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Arsonist",
+          "position_info": {
+            "id": "P4",
+            "label": "Arsonist",
+            "number": 1
+          },
+          "required_item": {
+            "id": 172,
+            "name": "Gasoline",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P5",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Smoke and Wing Mirrors",
+      "description": "A golden opportunity has arisen to swipe a high-end car from an upmarket showroom. The plan is simple: split your team into two, with one group posing as an influencer and their photographer, and the other acting like interested buyers. Together, you'll separate the sales team, nab the keys, and race away with a luxury ride. If you can assemble the right crew, you'll soon be cruising to success.",
+      "difficulty": 3,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Car Thief",
+          "position_info": {
+            "id": "P1",
+            "label": "Car Thief",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1380,
+            "name": "RF Detector",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P2",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1383,
+            "name": "DSLR Camera",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Hustler",
+          "position_info": {
+            "id": "P3",
+            "label": "Hustler #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hustler",
+          "position_info": {
+            "id": "P4",
+            "label": "Hustler #2",
+            "number": 2
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Earn Your Stripes",
+      "description": "Moe Erotic is a flamboyant private zoo owner who has hired your crew to expand his collection of exotic animals. His prize target is Luna, a pregnant female tiger at a south-side zoo. The problem is she's still housed with her breeding partner, Tyson, a 500lb Bengal. Your task is to break in after closing and extract Luna without causing her too much distress. Mr. Erotic will provide a transport vehicle with a driver and a secure rear cage. All you need to do is get her inside safely. How many limbs you lose along the way is entirely up to you.",
+      "difficulty": 4,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P1",
+            "label": "Picklock",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1203,
+            "name": "Lockpicks",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1257,
+            "name": "Cattle Prod",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Cat Burglar",
+          "position_info": {
+            "id": "P3",
+            "label": "Cat Burglar",
+            "number": 1
+          },
+          "required_item": {
+            "id": 876,
+            "name": "Festering Chicken",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Hunter",
+          "position_info": {
+            "id": "P4",
+            "label": "Hunter",
+            "number": 1
+          },
+          "required_item": {
+            "id": 244,
+            "name": "Blowgun",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plucking the Lotus Petal",
+      "description": "An opportunity for a serious payday has been identified at an exclusive private members' club. Your man on the inside is Franky, a regular who’s racked up some major losses. He will smuggle you in as guest croupiers in exchange for clearing his debt. Weapons are checked at the door, but Franky has stashed a kitchen knife in one of the bathrooms. Use the stowed blade to rob the cashier's cage and the private room in the back, eliminating security one by one. The main poker den is too busy and dangerous to hold up, so use your fake croupier to run a rigged card game and bleed those high rollers dry.",
+      "difficulty": 4,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P1",
+            "label": "Robber #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hustler",
+          "position_info": {
+            "id": "P2",
+            "label": "Hustler",
+            "number": 1
+          },
+          "required_item": {
+            "id": 327,
+            "name": "Blank Casino Chips",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P3",
+            "label": "Robber #2",
+            "number": 2
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P4",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Snow Blind",
+      "description": "An up-and-coming rapper, Lil Drizzle, is hosting a party and needs a huge quantity of cocaine. His manager, Juliet, has been told that your product is the best in the business–but of course, that's a lie. Dupe these naive morons by selling them PCP laced with dental anesthetic to mimic the numbing effect of cocaine. But don't let them take too much or they'll overdose!",
+      "difficulty": 4,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Hustler",
+          "position_info": {
+            "id": "P1",
+            "label": "Hustler",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P2",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 201,
+            "name": "PCP",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P4",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Stage Fright",
+      "description": "Our mission is clear: send a message to Swiss Toni, the ruthless mob boss who thinks he’s untouchable. To do this, we’ll threaten his mistress, Clara, and make him realize that nobody is off-limits in this town. Toni's side-piece is heading out for a night at the opera flanked by her elite guards. We’ll ambush her in plain sight, dividing our crew between high ground and street level, ready to strike from all angles at the intersection. The bounty is vague, but we’re free to take whatever we can from Clara. And tonight’s performance? It’s destined to be a tragedy.",
+      "difficulty": 4,
+      "spawn": {
+        "level": 2,
+        "name": "Σ"
+      },
+      "scope": {
+        "cost": 2,
+        "return": 3
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Enforcer",
+          "position_info": {
+            "id": "P1",
+            "label": "Enforcer",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P4",
+            "label": "Muscle #3",
+            "number": 3
+          },
+          "required_item": null
+        },
+        {
+          "name": "Lookout",
+          "position_info": {
+            "id": "P5",
+            "label": "Lookout",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1258,
+            "name": "Binoculars",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Sniper",
+          "position_info": {
+            "id": "P6",
+            "label": "Sniper",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Counter Offer",
+      "description": "Morrigan's Military Surplus has an impressive array of specialist weapons and armor for sale. They're offering a 100% discount to anyone bold enough to rob them. Bypass their strict one-in-one-out policy, subdue the employees, and crack open their high-tech weapon stores. Carrying a gun through the entrance will set off the detectors and bring the T.C.P.D. running, so don't do that, or you'll be going home in handcuffs.",
+      "difficulty": 5,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P1",
+            "label": "Robber",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1429,
+            "name": "Zip Ties",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P2",
+            "label": "Looter",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1429,
+            "name": "Zip Ties",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P3",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 70,
+            "name": "Polymorphic Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P4",
+            "label": "Picklock",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1203,
+            "name": "Lockpicks",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P5",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 981,
+            "name": "Wire Cutters",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Guardian Ángels",
+      "description": "The cartel needs your help recovering hidden cash from a confiscated aircraft. The authorities seized a shipment of drugs flown into Torn, but they missed the money concealed within the plane’s interiors. The plane is now sitting in a low-security hangar. Your job is to get the cartel's couriers inside, help them locate the money, and disappear before anyone else shows up to claim it.",
+      "difficulty": 5,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Enforcer",
+          "position_info": {
+            "id": "P1",
+            "label": "Enforcer",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hustler",
+          "position_info": {
+            "id": "P2",
+            "label": "Hustler",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P3",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Honey Trap",
+      "description": "Honey, a local stripper, has been blackmailing powerful individuals after bedding them, threatening to expose their proclivities. Find her and retrieve any evidence she's keeping without causing a scene–our client rewards discretion. Oh, and you might need to buy a dance, so take your money in a clip because this is an upmarket establishment.",
+      "difficulty": 5,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Enforcer",
+          "position_info": {
+            "id": "P1",
+            "label": "Enforcer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1080,
+            "name": "Billfold",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1080,
+            "name": "Billfold",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "No Reserve",
+      "description": "The team needs a military-grade vehicle for an upcoming assault on the auction house. A high-spec Humvee is undergoing repairs off-base at an army maintenance facility. Guard presence is light, but mistakes will still draw unwanted attention. Slip in, neutralize the guards, and leave with the vehicle before the military shows up.",
+      "difficulty": 5,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Car Thief",
+          "position_info": {
+            "id": "P1",
+            "label": "Car Thief",
+            "number": 1
+          },
+          "required_item": {
+            "id": 159,
+            "name": "Bolt Cutters",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Techie",
+          "position_info": {
+            "id": "P2",
+            "label": "Techie",
+            "number": 1
+          },
+          "required_item": {
+            "id": 856,
+            "name": "Spray Paint : Black",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P3",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 576,
+            "name": "Chloroform",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bidding War",
+      "description": "A number of valuable artifacts are up for sale at the auction house today. The broker represents powerful international buyers who would rather not pay the reserve price. Armed with a military-grade Humvee, your task is to breach the main hall with bombs and bravado, grab as many treasures as possible, and escape safely in the armored vehicle. Be careful—if the auction house security team shows up, you’ll pay a steep price.",
+      "difficulty": 6,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": "No Reserve",
+      "slots": [
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P1",
+            "label": "Robber #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 568,
+            "name": "Jemmy",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Driver",
+          "position_info": {
+            "id": "P2",
+            "label": "Driver",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P3",
+            "label": "Robber #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 222,
+            "name": "Flash Grenade",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P4",
+            "label": "Robber #3",
+            "number": 3
+          },
+          "required_item": {
+            "id": 1284,
+            "name": "Dental Mirror",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Bomber",
+          "position_info": {
+            "id": "P5",
+            "label": "Bomber #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 190,
+            "name": "C4 Explosive",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Bomber",
+          "position_info": {
+            "id": "P6",
+            "label": "Bomber #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 190,
+            "name": "C4 Explosive",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dish It Out",
+      "description": "Several years ago, a telecommunications company quietly bought up cheap land in the hills on the fringes of Torn City. Now there’s a huge satellite dish in place, sweeping the sky and transmitting information globally. Its placement here isn’t accidental. Operating from Torn lets the company spy on the world while evading regulators back home. Our client wants that advantage taken away. Your job is to cripple the facility by bringing down the dish, collapsing at least two of its four support columns, and make it clear that Torn won’t tolerate those trying to snitch on the world from its own backyard.",
+      "difficulty": 6,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P1",
+            "label": "Assassin",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1363,
+            "name": "Ipecac Syrup",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": {
+            "id": 159,
+            "name": "Bolt Cutters",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Saboteur",
+          "position_info": {
+            "id": "P3",
+            "label": "Saboteur #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1461,
+            "name": "Thermite",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Saboteur",
+          "position_info": {
+            "id": "P4",
+            "label": "Saboteur #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1461,
+            "name": "Thermite",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P5",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 981,
+            "name": "Wire Cutters",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leave No Trace",
+      "description": "Our client has just been arrested for a heinous crime. She wants us to retrieve a cell phone containing sensitive data that must be erased. The bad news: the device is inside a police station. The good news: the police captain has been bribed to make things easier. We'll need to deploy a code phrase while talking to the desk sergeant to get inside. Once we've obtained the phone, we should wipe the data outside the premises to avoid leaving a digital footprint, then return it undamaged. And don’t forget to bring a cop badge–it might come in handy.",
+      "difficulty": 6,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Techie",
+          "position_info": {
+            "id": "P1",
+            "label": "Techie",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Negotiator",
+          "position_info": {
+            "id": "P2",
+            "label": "Negotiator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1350,
+            "name": "Police Badge",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P3",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1350,
+            "name": "Police Badge",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sneaky Git Grab",
+      "description": "Twisted Pixel is one of the most respected game studios in the world, known for its cutting-edge game engine. The plan is simple: steal the source code for the studio's upcoming title, delete it from their systems, and hold the data to ransom. Their air-gapped servers are heavily protected, so this calls for an offline infiltration. Disguised as pizza couriers, you’ll talk your way in, find the server, and do the job by hand. With their corporate secrets at risk of being leaked, the studio will pay a handsome sum to avoid the data being shared online.",
+      "difficulty": 6,
+      "spawn": {
+        "level": 3,
+        "name": "Φ"
+      },
+      "scope": {
+        "cost": 3,
+        "return": 4
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P1",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Pickpocket",
+          "position_info": {
+            "id": "P2",
+            "label": "Pickpocket",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P3",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 71,
+            "name": "Tunneling Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Techie",
+          "position_info": {
+            "id": "P4",
+            "label": "Techie",
+            "number": 1
+          },
+          "required_item": {
+            "id": 579,
+            "name": "Wireless Dongle",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Blast from the Past",
+      "description": "We’ve received intel on a private vault owned by a wealthy mobster. The vault, built in the 1900s, has vulnerabilities in its hinges and surrounding structure that can be exploited using core drilling and explosives. Despite its antique facade, the vault is protected by a sophisticated security system that protects the entire building. Therefore, assembling a team with specialized skills is crucial for the success of this operation.",
+      "difficulty": 7,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P1",
+            "label": "Picklock #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P2",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 103,
+            "name": "Firewalk Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P3",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1431,
+            "name": "Core Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Bomber",
+          "position_info": {
+            "id": "P4",
+            "label": "Bomber",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1430,
+            "name": "Shaped Charge",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P5",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1429,
+            "name": "Zip Ties",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Picklock",
+          "position_info": {
+            "id": "P6",
+            "label": "Picklock #2",
+            "number": 2
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Caught in the Crossfire",
+      "description": "We've received word that a foreign militia commander is flying into Torn to purchase weaponry from Eaglewood. The exchange will take place at a private airstrip in the woods. The plan is to strike at the right moment and take both the payment and the weapons. First, you'll need to infiltrate the airstrip before they land. Eaglewood's mercs are numerous and heavily armed, so don't take them on all at once. Your best hope is to disguise yourself as Eaglewood operatives and attack the plane when it lands. The militia will think they've been tricked, allowing you to sit back and let them take each other out. When their ranks are thinned, move in, steal their shit, and get the hell out of there.",
+      "difficulty": 7,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P1",
+            "label": "Assassin #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P2",
+            "label": "Assassin #2",
+            "number": 2
+          },
+          "required_item": null
+        },
+        {
+          "name": "Sniper",
+          "position_info": {
+            "id": "P3",
+            "label": "Sniper #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1258,
+            "name": "Binoculars",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Sniper",
+          "position_info": {
+            "id": "P4",
+            "label": "Sniper #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 422,
+            "name": "Vanity Hand Mirror",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Enforcer",
+          "position_info": {
+            "id": "P5",
+            "label": "Enforcer",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Cleared for Takeoff",
+      "description": "A mob courier is transporting an attaché case of sensitive intel and is landing at Torn Airport for a connecting flight. You’re going to intercept him before he leaves the city, nab the case, and blackmail the organization he works for. He’s protected by two armed officers. We don’t know who he is or what he looks like, only that he's coming from Mexico and flying out to Zurich. What we do know is how the mob operates in such situations. The case will be attached to him with a sophisticated security cuff, and the mob will skin him alive if the contents are lost. He won’t give it up easily, so that’s why you’re bringing a saw. Get your tools past airport security, isolate the courier, and obtain the contents of the case by any means necessary.",
+      "difficulty": 7,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P1",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 421,
+            "name": "Large Suitcase",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Techie",
+          "position_info": {
+            "id": "P2",
+            "label": "Techie",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Pickpocket",
+          "position_info": {
+            "id": "P3",
+            "label": "Pickpocket",
+            "number": 1
+          },
+          "required_item": {
+            "id": 572,
+            "name": "Tracking Device",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Lookout",
+          "position_info": {
+            "id": "P4",
+            "label": "Lookout",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P5",
+            "label": "Assassin",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Interrogator",
+          "position_info": {
+            "id": "P6",
+            "label": "Interrogator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1255,
+            "name": "Bone Saw",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Window of Opportunity",
+      "description": "The Torn City Museum has just taken delivery of a high-profile artwork worth millions, and you’re going to steal it with a lightning-fast raid that’ll leave the cops chasing shadows. The main entrance is heavily guarded, so you’ll scale the north wall and bust in through a second floor window. Breaking the display case open will take a while, giving you plenty of time to strip the galleries of anything shiny. Leave the plushies and flowers for the peasants. When security shows up, and it will, you’ll need to get cruel and creative if you want to get away with the loot.",
+      "difficulty": 7,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P1",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 981,
+            "name": "Wire Cutters",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P2",
+            "label": "Looter #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 980,
+            "name": "Ladder",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Looter",
+          "position_info": {
+            "id": "P3",
+            "label": "Looter #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1509,
+            "name": "Angle Grinder",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P4",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1259,
+            "name": "Razor Wire",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P5",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1277,
+            "name": "Floor Cleaner",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Break the Bank",
+      "description": "The target is the west side branch of the Torn and Shanghai Bank. While its security system appears robust, it is undermined by one critical flaw: the bank's employees. By applying pressure to the bank's soft, human underbelly, we should be able to bypass the security measures and gain access to the vaults. Take hostages if necessary, but remain alert for any would-be heroes attempting to thwart the operation. Strike hard, strike fast, and vanish before the alarm even begins to sound.",
+      "difficulty": 8,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Robber",
+          "position_info": {
+            "id": "P1",
+            "label": "Robber",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1429,
+            "name": "Zip Ties",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Thief",
+          "position_info": {
+            "id": "P4",
+            "label": "Thief #1",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P5",
+            "label": "Muscle #3",
+            "number": 3
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Thief",
+          "position_info": {
+            "id": "P6",
+            "label": "Thief #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 1331,
+            "name": "Hand Drill",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Clinical Precision",
+      "description": "A high-profile senator is recovering at the hospital under police protection. A self-proclaimed man of the people, the old fool insisted on being treated on a public ward. He has consistently voted against the broker’s interests, so we need to recall him... permanently. A messy kill risks drawing scrutiny that could expose the client, so it must look like an accident. That means no weapons. Infiltrate the hospital, find the senator’s ward, and take him out quietly. The cleaner the job, the bigger the payday and the better your chances of walking out alive.",
+      "difficulty": 8,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P1",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1094,
+            "name": "Syringe",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Cat Burglar",
+          "position_info": {
+            "id": "P2",
+            "label": "Cat Burglar",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P3",
+            "label": "Assassin",
+            "number": 1
+          },
+          "required_item": {
+            "id": 576,
+            "name": "Chloroform",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Cleaner",
+          "position_info": {
+            "id": "P4",
+            "label": "Cleaner",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1012,
+            "name": "Blood Bag : Irradiated",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lock Stock",
+      "description": "There’s a backdoor in the Torn City Stock Exchange software that could make our client billions if exploited. The man who built it, Ethan, knows how to access it. The problem is he’s in federal jail after trying to sell this intel to a foreign government. You're going to break him out. First, ambush a catering team to access the kitchens, where Ethan is working on detail. The others will enter the jail legitimately under the guise of a conjugal visit with an inmate who wants drugs in return for their help. The goal is to reach the control room, where you'll hack the system and trigger a riot by releasing every prisoner in H Block. Amid the chaos, you must extract Ethan alive.",
+      "difficulty": 8,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P1",
+            "label": "Assassin",
+            "number": 1
+          },
+          "required_item": {
+            "id": 197,
+            "name": "Ecstasy",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Smuggler",
+          "position_info": {
+            "id": "P2",
+            "label": "Smuggler",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1092,
+            "name": "Lubricant",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P3",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 72,
+            "name": "Armored Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P4",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P5",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Manifest Cruelty",
+      "description": "The scale of what we're about to attempt cannot be overstated, so listen close. Shipments of waste Cesium-137 are regularly taken from the nuclear plant to the docks, where they're loaded onto a ship for transport overseas. The material is moved under heavy guard by an armored convoy that cuts through an industrial park, and that's where we'll strike—eventually. An unplanned attack on that convoy would be suicide, so we'll first acquire intel on the convoy’s movements and identify its weaknesses. All the information we need is stored in the Port Authority building at the docks. The office manager should be able to help us… with a little coercion.",
+      "difficulty": 8,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P1",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 73,
+            "name": "Stealth Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Interrogator",
+          "position_info": {
+            "id": "P2",
+            "label": "Interrogator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1223,
+            "name": "Cigar Cutter",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Reviver",
+          "position_info": {
+            "id": "P3",
+            "label": "Reviver",
+            "number": 1
+          },
+          "required_item": {
+            "id": 884,
+            "name": "Car Battery",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Cat Burglar",
+          "position_info": {
+            "id": "P4",
+            "label": "Cat Burglar",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1429,
+            "name": "Zip Ties",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ship Happens",
+      "description": "A minor European royal is aboard a cruise ship passing through Torn. She's traveling with the Djävulens Rövhål, a priceless ruby set inside a ceremonial brooch that she plans to wear during the evening ball. Such a priceless opportunity cannot be allowed to sail on by. First, you'll need to discover where the brooch is stored by infiltrating the ballroom and schmoozing the right people. The jewelry will likely be stored in a guarded vault somewhere on the ship. Charm should get you close enough. After that, something with a little more bite may be required.",
+      "difficulty": 8,
+      "spawn": {
+        "level": 4,
+        "name": "Ψ"
+      },
+      "scope": {
+        "cost": 4,
+        "return": 5
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P1",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1431,
+            "name": "Core Drill",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Assassin",
+          "position_info": {
+            "id": "P2",
+            "label": "Assassin",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hustler",
+          "position_info": {
+            "id": "P3",
+            "label": "Hustler",
+            "number": 1
+          },
+          "required_item": {
+            "id": 183,
+            "name": "Single Red Rose",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Spy",
+          "position_info": {
+            "id": "P4",
+            "label": "Spy",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Interrogator",
+          "position_info": {
+            "id": "P5",
+            "label": "Interrogator",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Stacking the Deck",
+      "description": "In this high-stakes operation, we’re laying the groundwork for a grand heist. With a carefully choreographed plan, the team will infiltrate the casino, bypassing the guards to breach their security network. The goal is twofold: plant our operatives' identities in their employee database, then trigger the vault’s alarm to map their response protocols. If you pull this off, the odds of success will be stacked in your favor.",
+      "difficulty": 8,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": null,
+      "slots": [
+        {
+          "name": "Cat Burglar",
+          "position_info": {
+            "id": "P1",
+            "label": "Cat Burglar",
+            "number": 1
+          },
+          "required_item": {
+            "id": 568,
+            "name": "Jemmy",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Driver",
+          "position_info": {
+            "id": "P2",
+            "label": "Driver",
+            "number": 1
+          },
+          "required_item": {
+            "id": 226,
+            "name": "Smoke Grenade",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P3",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 73,
+            "name": "Stealth Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P4",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1381,
+            "name": "ID Badge",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ace in the Hole",
+      "description": "Having prepared the groundwork, the stage is set for a grand heist at the Lucky Shots Casino. One of you will pose as an employee and slip in through the staff entrance, while two more will blend in as everyday gamblers on the casino floor. Once the team is in position, a fake breach will bait security into opening the vault door. That's the moment to strike. By the time backup arrives, the crew should already be gone, the cash smuggled out in a laundry cart, and the casino beaten in a game they never knew they were playing.",
+      "difficulty": 9,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": "Stacking the Deck",
+      "slots": [
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P1",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1381,
+            "name": "ID Badge",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P2",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P3",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": null
+        },
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P4",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Driver",
+          "position_info": {
+            "id": "P5",
+            "label": "Driver",
+            "number": 1
+          },
+          "required_item": null
+        }
+      ]
+    },
+    {
+      "name": "Gone Fission",
+      "description": "Your attack on the nuclear convoy will use the metal fabrication plant as both your interception point and escape route. But first, you need to undertake some reconnaissance and preparation. You'll start by stealing a research vessel from the docks. Its detachable submersible will get you inside the plant through the coastal outflow pipe, where you'll stash the sub for the eventual getaway. Your intel says the pipe can only be opened from above, so the ground crew will follow on foot to release the dive team. A remote charge must then be set in the service tunnel beneath the road, and finally, you’ll scale the crane to survey the site. This plan is somewhat elaborate, but it will all come together in the end.",
+      "difficulty": 9,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": "Manifest Cruelty",
+      "slots": [
+        {
+          "name": "Hijacker",
+          "position_info": {
+            "id": "P1",
+            "label": "Hijacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1429,
+            "name": "Zip Ties",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P2",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1461,
+            "name": "Thermite",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Pickpocket",
+          "position_info": {
+            "id": "P3",
+            "label": "Pickpocket",
+            "number": 1
+          },
+          "required_item": {
+            "id": 567,
+            "name": "Cut-Throat Razor",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Imitator",
+          "position_info": {
+            "id": "P4",
+            "label": "Imitator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1383,
+            "name": "DSLR Camera",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Bomber",
+          "position_info": {
+            "id": "P5",
+            "label": "Bomber",
+            "number": 1
+          },
+          "required_item": {
+            "id": 190,
+            "name": "C4 Explosive",
+            "is_used": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hostile Takeover",
+      "description": "With Ethan at your disposal, the Torn City Stock Exchange lies vulnerable. First, you must storm the trading floor and seize enough hostages to force negotiations. Trading will be suspended the moment the attack begins, giving your tech team only a narrow window to reach the system. You'll use a window cleaner's platform to reach the control room on level 19. Cut the power, restart the server, and deploy the virus before it reboots, and a hidden flaw will expose every pending trade. Your unnamed client will turn those insights into a fortune, with your cut determined by how much of the data you're able to steal.",
+      "difficulty": 9,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": "Lock Stock",
+      "slots": [
+        {
+          "name": "Hacker",
+          "position_info": {
+            "id": "P1",
+            "label": "Hacker",
+            "number": 1
+          },
+          "required_item": {
+            "id": 71,
+            "name": "Tunneling Virus",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P2",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1306,
+            "name": "PSU",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Cat Burglar",
+          "position_info": {
+            "id": "P3",
+            "label": "Cat Burglar",
+            "number": 1
+          },
+          "required_item": {
+            "id": 45,
+            "name": "Hard Drive",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Kidnapper",
+          "position_info": {
+            "id": "P4",
+            "label": "Kidnapper",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1227,
+            "name": "Igniter Cord",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Negotiator",
+          "position_info": {
+            "id": "P5",
+            "label": "Negotiator",
+            "number": 1
+          },
+          "required_item": {
+            "id": 840,
+            "name": "Nail Bomb",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P6",
+            "label": "Muscle",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1153,
+            "name": "China Lake",
+            "is_used": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crane Reaction",
+      "description": "This is everything you’ve been working toward, and there is no room for mistakes. Stop the convoy with a shipping container and blow the road behind it to box them in outside the fabrication plant. The security presence will be heavy, so you must deal with the guards fast and extract the cesium before the cops arrive. The convoy intel reveals that the authorities can trace the material by its radiation signature, making a land escape impossible. The only viable route is through the plant and underwater via the submersible, where the trail should go cold. No matter the cost, the cesium must reach the water.",
+      "difficulty": 10,
+      "spawn": {
+        "level": 5,
+        "name": "Ω"
+      },
+      "scope": {
+        "cost": 5,
+        "return": 6
+      },
+      "prerequisite": "Gone Fission",
+      "slots": [
+        {
+          "name": "Sniper",
+          "position_info": {
+            "id": "P1",
+            "label": "Sniper",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Lookout",
+          "position_info": {
+            "id": "P2",
+            "label": "Lookout",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1258,
+            "name": "Binoculars",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Engineer",
+          "position_info": {
+            "id": "P3",
+            "label": "Engineer",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1430,
+            "name": "Shaped Charge",
+            "is_used": true
+          }
+        },
+        {
+          "name": "Bomber",
+          "position_info": {
+            "id": "P4",
+            "label": "Bomber",
+            "number": 1
+          },
+          "required_item": {
+            "id": 1230,
+            "name": "Remote Detonator",
+            "is_used": false
+          }
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P5",
+            "label": "Muscle #1",
+            "number": 1
+          },
+          "required_item": null
+        },
+        {
+          "name": "Muscle",
+          "position_info": {
+            "id": "P6",
+            "label": "Muscle #2",
+            "number": 2
+          },
+          "required_item": {
+            "id": 256,
+            "name": "Tear Gas",
+            "is_used": true
+          }
+        }
+      ]
+    }
+  ]
+}
