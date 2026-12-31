@@ -16,6 +16,7 @@
       SEL.panelTitle,
     );
     const crimeName = titleEl ? titleEl.textContent.trim() : "Unknown";
+    const matchedCrime = findMatchingCrimeName(crimeName);
 
     // 允许徽标出格
     notOpening.style.overflow = "visible";
@@ -26,7 +27,8 @@
       child.style.overflow = "visible";
 
       const jobName = slotJobName ?? "Unknown";
-      const jobInfluence = Math.round(getInfluence(crimeName, jobName));
+      // 权重缺失按 0 显示，不隐藏
+      const jobInfluence = Math.round(getInfluenceFor(matchedCrime, jobName) ?? 0);
 
       // 移除旧徽标
       child.querySelectorAll(".oc-corner-index").forEach((n) => n.remove());
@@ -35,18 +37,10 @@
       badge.className = "oc-corner-index";
       badge.textContent = jobInfluence.toString();
 
-      let bgColor = COLORS.CPR.default; // 默认黑色
-      const cprStatus = checkCPRRangeStatus(card, crimeName, jobName);
-
-      if (cprStatus === null) {
-        bgColor = COLORS.CPR.default;
-      } else if (cprStatus === "yellow") {
-        bgColor = COLORS.CPR.yellow;
-      } else if (cprStatus === "green") {
-        bgColor = COLORS.CPR.green;
-      } else if (cprStatus === "red") {
-        bgColor = COLORS.CPR.red;
-      }
+      // 底色只按 CPR 状态着色（不因名单排除而变红），规则层结论
+      const bgColor = getBadgeBackgroundColor(
+        checkCPRRangeStatus(card, matchedCrime, jobName),
+      );
 
       Object.assign(badge.style, {
         position: "absolute",
@@ -66,7 +60,7 @@
       });
 
       // 添加悬停提示（仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效）
-      const statusInfo = getJobStatusInfo(card, crimeName, jobName);
+      const statusInfo = getJobStatusInfo(card, matchedCrime, jobName);
       if (statusInfo) {
         badge.title = statusInfo;
       }
@@ -95,6 +89,7 @@
       card
         .querySelector(SEL.panelTitle)
         ?.textContent.trim() || "";
+    const matchedCrime = findMatchingCrimeName(crimeName);
     const timerEl = card.querySelector(SEL.timer);
     const remaining = timerEl ? timerEl.textContent.trim() : "";
     // 只处理可加入槽位（显式 joinable 过滤，与禁用/排序同一口径）
@@ -108,7 +103,7 @@
     joinableSlots.forEach(({ joinBtn, jobName }) => {
       if (!joinBtn) return;
       if (jobName === null) return;
-      const cprStatus = checkCPRRangeStatus(card, crimeName, jobName);
+      const cprStatus = checkCPRRangeStatus(card, matchedCrime, jobName);
 
       // 清除可能已有的内包边样式
       joinBtn.style.boxShadow = "";
@@ -164,17 +159,17 @@
 
       // 无planning但有玩家 → 标题变红
       if (!hasPlanning && hasValidSlot && titleEl) {
-        titleEl.style.color = "#ff0000";
+        titleEl.style.color = RULES.colors.planningRed;
       }
     });
   }
 
   // /**
   //  * 禁用不应加入的 Join 按钮，并添加悬浮提示
-  //  * - 特殊 OC 的所有 Join 按钮禁用
-  //  * - 非特殊 OC 中 CPR 为红色且低于下限的岗位禁用
-  //  * - CPR 为红色且高于上限的岗位不禁用，但添加悬浮提示
-  //  * - 空转 >2 天的按钮添加"空转时间过长"提示（与已有提示合并）
+  //  * - 名单排除（不参与名单 / 限制名单无成员）的所有可加入槽位禁用，最终决定权在排除结论
+  //  * - 非排除 OC 中 CPR 为红色且读不到 / 低于绿区下限的岗位禁用
+  //  * - CPR 为红色且高于绿区上限的岗位不禁用，但添加悬浮提示
+  //  * - title 只管理本脚本设置过的值（data-oc-title 标记），不碰其他脚本的 title
   //  * @param {Element} card - 犯罪卡片元素
   //  */
   function disableJoinButtons(card) {
@@ -183,8 +178,7 @@
     card.querySelectorAll("[data-oc-force-disabled]").forEach((btn) => {
       btn.disabled = false;
       delete btn.dataset.ocForceDisabled;
-      // 同时清除我们设置的 title（可选，但 title 可能被后续覆盖）
-      btn.removeAttribute("title");
+      clearOwnTitle(btn);
     });
 
     const crimeName =
@@ -194,35 +188,30 @@
     const matchedCrime = findMatchingCrimeName(crimeName);
     // 不参与名单无条件排除；限制名单只在无真实成员时排除
     const excluded = isExcludedOC(card, matchedCrime);
-    const isSpecial = excluded === EXCLUSION_REASON.SPECIAL;
-    const isRestrictionNoMember =
-      excluded === EXCLUSION_REASON.RESTRICTION_NO_MEMBER;
 
     const joinableSlots = readJoinableSlots(card);
 
     joinableSlots.forEach(({ joinBtn, jobName }) => {
       if (!joinBtn) return;
 
-      // 先清除title，以便重新设置（但不清除可能由其他脚本设置的title，这里我们只管理自己的title）
-      joinBtn.removeAttribute("title");
+      // 只清除本脚本设置过的 title，以便重新设置；游戏/其他脚本的 title 不动
+      clearOwnTitle(joinBtn);
 
       if (jobName === null) return;
 
-      // 获取禁用判定（与角标颜色共用同一份 CPR 归类）
-      const baseDisable = shouldDisableJoin(
-        isSpecial,
-        classifyCPR(card, crimeName, jobName),
+      // 获取禁用判定（与角标颜色共用同一份 CPR 归类；名单排除具有最终决定权）
+      const shouldDisable = shouldDisableJoin(
+        excluded,
+        classifyCPR(card, matchedCrime, jobName),
       );
 
-      // 按钮禁用：不参与名单与限制名单（无成员）一并禁用，与角标提示保持一致
-      const shouldDisable = baseDisable || isRestrictionNoMember;
-
       // 获取状态提示（与角标悬停提示一致）
-      const statusInfo = getJobStatusInfo(card, crimeName, jobName);
+      const statusInfo = getJobStatusInfo(card, matchedCrime, jobName);
 
-      // 设置状态提示（无论禁用与否都显示）
+      // 设置状态提示（无论禁用与否都显示），并标记归属以便后续只清理自己的值
       if (statusInfo) {
         joinBtn.title = statusInfo;
+        joinBtn.dataset.ocTitle = "true";
       }
 
       // 回收后此时仍 disabled 的只能是游戏原生禁用的按钮（脚本禁用的已在开头被恢复）。

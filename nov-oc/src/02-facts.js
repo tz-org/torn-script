@@ -4,7 +4,7 @@
   //  * 获取玩家在指定岗位的 CPR（成功率）数值
   //  * @param {Element} card - 犯罪卡片元素
   //  * @param {string} jobName - 岗位名称
-  //  * @returns {number|null} 成功率（整数），若未找到返回 null
+  //  * @returns {number|null} 成功率（整数）；缺失 / 非数字 / NaN 统一返回 null（读不到 CPR）
   //  */
   function getPlayerCPR(card, jobName) {
     const jobElements = card.querySelectorAll(
@@ -19,7 +19,8 @@
           SEL.successChance,
         );
         if (successChanceEl) {
-          return parseInt(successChanceEl.textContent.trim(), 10);
+          const cpr = parseInt(successChanceEl.textContent.trim(), 10);
+          return Number.isFinite(cpr) ? cpr : null;
         }
         break;
       }
@@ -29,6 +30,8 @@
 
   // /**
   //  * 获取空转信息
+  //  * 空位数一律取可加入槽位数（显式 joinable 过滤），不再用「全卡
+  //  * waitingJoin 计数」另算（单容器不变量下两者重合，见 readSlots 注释）。
   //  * @param {Element} card - 犯罪卡片元素
   //  * @returns {Object|null} { idleDays: number, waitingCount: number }
   //  */
@@ -36,7 +39,7 @@
     const timerEl = card.querySelector(SEL.timer);
     const remaining = timerEl ? timerEl.textContent.trim() : "";
     if (!remaining) return null;
-    const waitingCount = card.querySelectorAll(SEL.waitingJoin).length;
+    const waitingCount = readJoinableSlots(card).length;
 
     const idleDays = getIdleDays(remaining, waitingCount);
     return { idleDays, waitingCount };

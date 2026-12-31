@@ -7,33 +7,6 @@
   const COLOR_CRIME_NAME_BG = "#777777"; // 蓝灰色背景
   const COLOR_CRIME_NAME_TEXT = "#ffffff"; // 白色文字
 
-  // 颜色常量集中管理
-  const COLORS = {
-    CPR: {
-      green: "rgba(98, 163, 98, 1)",
-      yellow: "rgba(240, 140, 0, 1)",
-      red: "rgba(201, 42, 42, 1)",
-      default: "rgba(0,0,0,0.75)",
-    },
-    IDLE: {
-      good: "rgba(98, 163, 98, 1)", // <1天
-      warning: "rgba(240, 140, 0, 1)", // 1-2天
-      bad: "rgba(201, 42, 42, 1)", // >2天
-    },
-    SPECIAL: "rgba(201, 42, 42, 1)",
-    JOIN_BOX: {
-      green: "#62a362",
-      warning: "#ff8c00",
-      red: "#ff0000",
-    },
-  };
-
-  // 名单排除原因常量（isExcludedOC 的返回值）
-  const EXCLUSION_REASON = {
-    SPECIAL: "special", // 不参与名单：无条件排除
-    RESTRICTION_NO_MEMBER: "restrictionNoMember", // 限制名单且无真实成员
-  };
-
   // ==================== DOM 选择器集中配置（兼容 Torn 多版哈希 class）====================
   // 每个值为逗号分隔的选择器列表，同时兼容新旧 class；Torn 更新时只需改这里
   const SEL = {
@@ -53,8 +26,9 @@
     slotBody:      ".slotBody___n3Kla, .slotBody___qy1ah",
     planning:      ".planning___ZQceC, .planning___r8pY3",
     scenario:      ".scenario___H5WJU, .scenario___xSDuk",
-    cardFailed:    ".failed___vUWp4",
-    cardSuccess:   ".success___AwcQT",
+    // 失败/成功卡片标记（当前线上哈希见 docs/RULES.md 第 8 节，旧哈希暂留兼容）
+    cardFailed:    ".failed___VeCWP, .failed___vUWp4",
+    cardSuccess:   ".success___wyM7I, .success___AwcQT",
     tabButton:     ".button___IkaYH, .button___QqDaS",
     tabName:       ".tabName___ETb5E, .tabName___Ri9Gx",
     tabActive:     ".active___T7KUU, .active___ILnLJ",

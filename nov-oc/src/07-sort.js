@@ -63,7 +63,7 @@
 
       for (const { jobName } of joinableSlots) {
         if (jobName === null) continue;
-        const status = checkCPRRangeStatus(card, crimeName, jobName);
+        const status = checkCPRRangeStatus(card, matchedCrime, jobName);
         if (status === "green" || status === "yellow") {
           hasGreenYellow = true;
           // 一旦有green/yellow，立即归为列表1，无需继续检查

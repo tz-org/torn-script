@@ -25,33 +25,6 @@
   const COLOR_CRIME_NAME_BG = "#777777"; // 蓝灰色背景
   const COLOR_CRIME_NAME_TEXT = "#ffffff"; // 白色文字
 
-  // 颜色常量集中管理
-  const COLORS = {
-    CPR: {
-      green: "rgba(98, 163, 98, 1)",
-      yellow: "rgba(240, 140, 0, 1)",
-      red: "rgba(201, 42, 42, 1)",
-      default: "rgba(0,0,0,0.75)",
-    },
-    IDLE: {
-      good: "rgba(98, 163, 98, 1)", // <1天
-      warning: "rgba(240, 140, 0, 1)", // 1-2天
-      bad: "rgba(201, 42, 42, 1)", // >2天
-    },
-    SPECIAL: "rgba(201, 42, 42, 1)",
-    JOIN_BOX: {
-      green: "#62a362",
-      warning: "#ff8c00",
-      red: "#ff0000",
-    },
-  };
-
-  // 名单排除原因常量（isExcludedOC 的返回值）
-  const EXCLUSION_REASON = {
-    SPECIAL: "special", // 不参与名单：无条件排除
-    RESTRICTION_NO_MEMBER: "restrictionNoMember", // 限制名单且无真实成员
-  };
-
   // ==================== DOM 选择器集中配置（兼容 Torn 多版哈希 class）====================
   // 每个值为逗号分隔的选择器列表，同时兼容新旧 class；Torn 更新时只需改这里
   const SEL = {
@@ -71,8 +44,9 @@
     slotBody:      ".slotBody___n3Kla, .slotBody___qy1ah",
     planning:      ".planning___ZQceC, .planning___r8pY3",
     scenario:      ".scenario___H5WJU, .scenario___xSDuk",
-    cardFailed:    ".failed___vUWp4",
-    cardSuccess:   ".success___AwcQT",
+    // 失败/成功卡片标记（当前线上哈希见 docs/RULES.md 第 8 节，旧哈希暂留兼容）
+    cardFailed:    ".failed___VeCWP, .failed___vUWp4",
+    cardSuccess:   ".success___wyM7I, .success___AwcQT",
     tabButton:     ".button___IkaYH, .button___QqDaS",
     tabName:       ".tabName___ETb5E, .tabName___Ri9Gx",
     tabActive:     ".active___T7KUU, .active___ILnLJ",
@@ -81,118 +55,162 @@
   // 格式化工具函数
   const formatTime = (num) => String(num).padStart(2, "0");
 
-  // ==================== 辅助工具函数 ====================
+  // ==================== 规则配置（脚本业务规则的唯一声明处） ====================
+  // 阈值、色值、状态表、排除文案、方向提示与 Join 描边色全部集中在这里；
+  // 纯判定函数只读本配置与入参，渲染与 applier 只消费结论，
+  // 不再各自内联阈值、色值或文案。口径唯一依据：docs/RULES.md。
+
+  const RULES = {
+    // 视觉色值。脚本内统一用「黄」（yellow，#f08c00 / rgba(240, 140, 0, 1)），不使用「橙」。
+    colors: {
+      green: "rgba(98, 163, 98, 1)",
+      yellow: "rgba(240, 140, 0, 1)",
+      red: "rgba(201, 42, 42, 1)",
+      badgeDefault: "rgba(0, 0, 0, 0.75)", // 无 CPR 区间时的角标底色（默认黑）
+      joinStroke: { green: "#62a362", yellow: "#f08c00", red: "#ff0000" }, // Join 内包边 2px
+      planningRed: "#ff0000", // 排班异常岗位标题红字
+    },
+
+    // 空转档位（天）：绿档 <1；黄档 1~2（含 2 天整）；红档 >2
+    idleTiers: { yellowFromDays: 1, redFromDays: 2 },
+    // 「空转时间过长」提示阈值：空转天数 > 1（对所有未被排除的 OC 生效）
+    idleTooLongDays: 1,
+
+    // 提示文案
+    hints: {
+      excluded: "不参与",
+      idleTooLong: "空转时间过长",
+      separator: "；",
+      cpr: { low: "CPR过低", high: "CPR过高", green: "CPR合适", yellow: "CPR一般" },
+    },
+
+    // 名单排除的覆盖层本地块（两种排除原因共用）
+    exclusionBlock: { text: "这个OC不做", title: "该OC被标记为不参与" },
+
+    // 六态状态表（未列出的状态按 unknown 处理）。
+    // localMode: "fixed" = 本地块按 localText/localTitle/localBg 固定渲染；
+    //            "active" = active 专属动态渲染（结束时间 / 空转时间，见 getLocalDisplayInfo）。
+    // timer: "native" = 原生倒计时文本；"recruiting" = 空位数 × 24 小时的 dd:hh:mm:ss。
+    // 排序组内权重与等玩家置顶组属于排序规则（规则层二），不在此表。
+    status: {
+      paused: {
+        icon: "⏸ 暂停中",
+        color: "#757947",
+        localMode: "fixed",
+        localText: "现在加入立刻开跑！",
+        localTitle: "当前组织犯罪暂停或招募中，加入后立即开始",
+        localBg: "rgba(98, 163, 98, 1)",
+        timer: "native",
+      },
+      active: {
+        icon: "▶ 进行中",
+        color: "#62a362",
+        localMode: "active",
+        timer: "native",
+        // localMode 为 "active" 时的动态文案：空位数为 0 → 结束时间；否则 → 空转时间
+        endPrefix: "结束于 ",
+        endTitle: "本地结束时间",
+        idlePrefix: "空转 ",
+        idleTitleTemplate: "加入后空转时间 = 倒计时 - 剩余空位数×24小时 (剩余空位: {count})",
+      },
+      recruiting: {
+        icon: "⏹ 招募中",
+        color: "#4682b4",
+        localMode: "fixed",
+        localText: "现在加入立刻开跑！",
+        localTitle: "当前组织犯罪暂停或招募中，加入后立即开始",
+        localBg: "rgba(98, 163, 98, 1)",
+        timer: "recruiting",
+      },
+      expiring: {
+        icon: "⚠︎ 过期中",
+        color: "#c92a2a",
+        localMode: "fixed",
+        localText: "即将过期！建议加入！",
+        localTitle: "当前组织犯罪即将过期，建议立即加入",
+        localBg: "rgba(98, 163, 98, 1)",
+        timer: "native",
+      },
+      "member unavailable": {
+        icon: "⏳︎ 等玩家",
+        color: "#757947",
+        localMode: "fixed",
+        localText: "等待玩家",
+        localTitle: "有成员暂时无法行动，等待恢复",
+        localBg: "#757947",
+        timer: "native",
+      },
+      unknown: {
+        icon: "❓ 未知",
+        color: "#033649",
+        localMode: "fixed",
+        localText: "未知",
+        localTitle: "",
+        localBg: "#033649",
+        timer: "native",
+      },
+    },
+  };
+
+  // 名单排除原因常量（排除判定函数的返回值）
+  const EXCLUSION_REASON = {
+    SPECIAL: "special", // 不参与名单：无条件排除
+    RESTRICTION_NO_MEMBER: "restrictionNoMember", // 限制名单且无真实成员
+  };
+
+  // ==================== 纯判定函数（只读 RULES 与入参） ====================
 
   // /**
-  //  * 根据页面显示名模糊匹配标准犯罪名（取最长匹配）。
-  //  * 候选集取五张表的并集：名单类 OC 常常没有 INFLUENCE 权重数据，
-  //  * 若只用 INFLUENCE 作候选，这些 OC 在提示/按钮/排序三处都会漏判。
-  //  * @param {string} inputName - 原始犯罪名称
-  //  * @returns {string|null} 匹配到的标准犯罪名称，若无匹配则返回 null
+  //  * 名称匹配：在候选键集合中做区分大小写的子串匹配，多个命中取最长者。
+  //  * @param {string} trimmedTitle - 页面标题（调用方已去首尾空白）
+  //  * @param {Iterable<string>} candidates - 四张数据表（OC_NOT_DO、INFLUENCE、
+  //  *   CPRRange、RESTRICTION_OC_LIST）的名称键并集；忽略 MANAGER_CARE（ADR-0004）。
+  //  * @returns {string|null} 匹配到的标准 OC 名，无命中返回 null
   //  */
-  function findMatchingCrimeName(inputName) {
-    const candidates = new Set();
-    Object.keys(RUNTIME_DATA.INFLUENCE).forEach((k) => candidates.add(k));
-    Object.keys(RUNTIME_DATA.CPRRange).forEach((k) => candidates.add(k));
-    RUNTIME_DATA.OC_NOT_DO.forEach((k) => candidates.add(k));
-    RUNTIME_DATA.RESTRICTION_OC_LIST.forEach((k) => candidates.add(k));
-    RUNTIME_DATA.MANAGER_CARE.forEach((k) => candidates.add(k));
+  function matchCrimeName(trimmedTitle, candidates) {
     const possibleMatches = [...candidates].filter((key) =>
-      inputName.includes(key),
+      trimmedTitle.includes(key),
     );
-    if (possibleMatches.length === 0) {
-      if (isDebugMode)
-        console.warn(`No matching crime found for "${inputName}"`);
-      return null;
-    }
-    // 返回最长的匹配（避免短字符串误匹配）
+    if (possibleMatches.length === 0) return null;
+    // 返回最长的匹配（避免短字符串误匹配）；长度并列时保持先出现者
     return possibleMatches.reduce((a, b) => (a.length > b.length ? a : b));
   }
 
   // /**
-  //  * 判定 OC 是否被名单排除。
-  //  * 「不参与名单」无条件排除；「限制名单」只在该卡没有真实成员时排除。
+  //  * 名单排除判定（纯）。
+  //  * 「不参与名单」无条件排除；「限制名单」只在无真实成员时排除；
+  //  * 找不到 notOpening 容器（缺槽位容器）时保持不排除（沿用 1.6.12 行为）。
   //  * 角标提示、覆盖层提示、Join 按钮禁用、排序四处共用同一结论。
-  //  * @param {Element} card - 犯罪卡片元素（判定限制名单成员数时使用）
   //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
-  //  * @returns {string|null} 排除原因：EXCLUSION_REASON.SPECIAL（不参与名单）、
-  //  *   EXCLUSION_REASON.RESTRICTION_NO_MEMBER（限制名单且无真实成员）、null（未排除）
+  //  * @param {object} tables - 数据表（RUNTIME_DATA 形状：OC_NOT_DO / RESTRICTION_OC_LIST 为 Set）
+  //  * @param {{hasNotOpening: boolean, hasRealMember: boolean}} slotFacts - 槽位事实
+  //  * @returns {string|null} 排除原因：EXCLUSION_REASON.SPECIAL、
+  //  *   EXCLUSION_REASON.RESTRICTION_NO_MEMBER、null（未排除）
   //  */
-  function isExcludedOC(card, matchedCrime) {
+  function judgeExclusion(matchedCrime, tables, slotFacts) {
     if (!matchedCrime) return null;
-    if (RUNTIME_DATA.OC_NOT_DO.has(matchedCrime)) return EXCLUSION_REASON.SPECIAL;
-    if (!RUNTIME_DATA.RESTRICTION_OC_LIST.has(matchedCrime)) return null;
-
-    const notOpening = card ? card.querySelector(SEL.notOpening) : null;
-    if (!notOpening) return null;
-    const hasRealMember = notOpening.querySelectorAll(SEL.validSlot).length > 0;
-    return hasRealMember ? null : EXCLUSION_REASON.RESTRICTION_NO_MEMBER;
+    if (tables.OC_NOT_DO.has(matchedCrime)) return EXCLUSION_REASON.SPECIAL;
+    if (!tables.RESTRICTION_OC_LIST.has(matchedCrime)) return null;
+    if (!slotFacts.hasNotOpening) return null;
+    return slotFacts.hasRealMember
+      ? null
+      : EXCLUSION_REASON.RESTRICTION_NO_MEMBER;
   }
 
   // /**
-  //  * 获取指定犯罪和岗位的权重值
-  //  * @param {string} crimeName - 犯罪名称
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {number|null} 权重值（浮点数），若无数据返回 null
+  //  * CPR 归类（纯）：玩家 CPR 相对 CPR 区间的位置。
+  //  * 绿区有效且命中 → green；否则黄区有效且命中 → yellow；否则 → red
+  //  * （绿、黄区间重叠时绿优先）。读不到 CPR（缺失 / 非数字 / NaN）按 red 处理
+  //  * 且不给出方向提示。
+  //  * @param {number|null} playerCPR - 玩家 CPR 整数；null 表示读不到
+  //  * @param {{greenRange: [number, number], yellowRange: [number, number]}} range - CPR 区间
+  //  * @returns {{playerCPR: number|null, status: string, direction: string|null, belowGreenMin: boolean}}
+  //  *   direction：low（低于黄区下限）/ high（高于绿区上限）/ null（区间内或读不到），
+  //  *   沿用提示优先级「过低 → 过高 → 合适 → 一般」。
   //  */
-  function getInfluence(crimeName, jobName) {
-    const matchedCrime = findMatchingCrimeName(crimeName);
-    if (!matchedCrime) return null;
-    if (!RUNTIME_DATA.INFLUENCE[matchedCrime]) {
-      if (isDebugMode) console.warn(`Crime "${matchedCrime}" not found`);
-      return null;
-    }
-    if (RUNTIME_DATA.INFLUENCE[matchedCrime][jobName] === undefined) {
-      if (isDebugMode)
-        console.warn(`Job "${jobName}" not found in crime "${matchedCrime}"`);
-      return null;
-    }
-    return RUNTIME_DATA.INFLUENCE[matchedCrime][jobName];
-  }
-
-  // /**
-  //  * 获取指定犯罪和岗位的 CPR 范围
-  //  * @param {string} crimeName - 犯罪名称
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {Object|null} { greenRange: [min,max], yellowRange: [min,max] } 或 null
-  //  */
-  function getCPRRange(crimeName, jobName) {
-    const matchedCrime = findMatchingCrimeName(crimeName);
-    if (!matchedCrime) return null;
-    if (!RUNTIME_DATA.CPRRange[matchedCrime]) {
-      if (isDebugMode)
-        console.warn(`CPR Range for crime "${matchedCrime}" not found`);
-      return null;
-    }
-    if (RUNTIME_DATA.CPRRange[matchedCrime][jobName] === undefined) {
-      if (isDebugMode)
-        console.warn(
-          `CPR Range for job "${jobName}" not found in crime "${matchedCrime}"`,
-        );
-      return null;
-    }
-    return RUNTIME_DATA.CPRRange[matchedCrime][jobName];
-  }
-
-  // /**
-  //  * 归类玩家 CPR 与建议范围的相对位置。
-  //  * 角标颜色、悬浮提示、按钮禁用、管理员关注置顶共用这一份区间拆解与比较，
-  //  * 避免规则分叉。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @param {string} crimeName - 犯罪名称
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {{playerCPR: number|null, status: string, direction: string|null, belowGreenMin: boolean}|null}
-  //  *   null 表示该犯罪/岗位没有 CPR 范围定义；status 为 green/yellow/red
-  //  *   （green-before-yellow：范围重叠时 green 胜出，读不到 CPR 时按 red）；
-  //  *   direction 为玩家 CPR 相对区间的方向：low（低于黄区下限）/ high（高于绿区上限）/ null（区间内或读不到 CPR），
-  //  *   沿用提示文本「过低 → 过高 → 合适 → 一般」的优先级。
-  //  */
-  function classifyCPR(card, crimeName, jobName) {
-    const range = getCPRRange(crimeName, jobName);
-    if (!range) return null;
-
-    const playerCPR = getPlayerCPR(card, jobName);
-    if (playerCPR === null) {
+  function classifyCprValue(playerCPR, range) {
+    const readable = playerCPR !== null && Number.isFinite(playerCPR);
+    if (!readable) {
       return {
         playerCPR: null,
         status: "red",
@@ -218,63 +236,158 @@
   }
 
   // /**
-  //  * 检查玩家的 CPR 是否符合建议范围
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @param {string} crimeName - 犯罪名称
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {string|null} 'green'|'yellow'|'red' 或 null（无范围定义）
+  //  * CPR 方向提示（纯）。方向优先于状态：yellow 状态也可能得到「CPR过高」
+  //  * （黄区上限高于绿区上限时）。读不到 CPR 时无提示。
+  //  * @param {Object|null} cpr - classifyCprValue 的归类结果
+  //  * @returns {string|null} 提示文本，无提示返回 null
   //  */
-  function checkCPRRangeStatus(card, crimeName, jobName) {
-    const cpr = classifyCPR(card, crimeName, jobName);
-    return cpr ? cpr.status : null;
+  function getCprHint(cpr) {
+    if (!cpr || cpr.playerCPR === null) return null;
+    if (cpr.direction === "low") return RULES.hints.cpr.low;
+    if (cpr.direction === "high") return RULES.hints.cpr.high;
+    if (cpr.status === "green") return RULES.hints.cpr.green;
+    if (cpr.status === "yellow") return RULES.hints.cpr.yellow;
+    return null;
   }
 
   // /**
-  //  * 获取岗位状态说明文本
-  //  * 仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @param {string} crimeName - 犯罪名称
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {string|null} 状态说明或null（不显示提示）
+  //  * Join 按钮禁用判定——CPR 部分（纯）。
+  //  * 仅「red 且读不到 CPR」或「red 且低于绿区下限」禁用；
+  //  * red 且高于绿区上限不禁用；无区间定义 / 非 red 不禁用。
+  //  * @param {Object|null} cpr - classifyCprValue 的归类结果（null = 无区间定义）
+  //  * @returns {boolean} 是否禁用
   //  */
-  function getJobStatusInfo(card, crimeName, jobName) {
-    const matchedCrime = findMatchingCrimeName(crimeName);
-
-    // 1. 名单排除（不参与名单 / 限制名单且无真实成员）→ 不参与
-    if (isExcludedOC(card, matchedCrime)) {
-      return "不参与";
-    }
-
-    // 2. 获取CPR提示文本
-    let cprHint = null;
-    const cpr = classifyCPR(card, crimeName, jobName);
-    if (cpr && cpr.playerCPR !== null) {
-      if (cpr.direction === "low") {
-        cprHint = "CPR过低";
-      } else if (cpr.direction === "high") {
-        cprHint = "CPR过高";
-      } else if (cpr.status === "green") {
-        cprHint = "CPR合适";
-      } else if (cpr.status === "yellow") {
-        cprHint = "CPR一般";
-      }
-    }
-
-    // 检查空转时间（对所有OC生效，除OC_NOT_DO和RESTRICTION无成员外）
-    const idleInfo = getIdleInfo(card);
-    const isIdleTooLong = idleInfo && idleInfo.idleDays > 1;
-
-    // 拼接提示文本
-    if (cprHint && isIdleTooLong) {
-      return `${cprHint}；空转时间过长`;
-    } else if (cprHint) {
-      return cprHint;
-    } else if (isIdleTooLong) {
-      return "空转时间过长";
-    }
-
-    return null;
+  function shouldDisableJoinForCpr(cpr) {
+    if (!cpr || cpr.status !== "red") return false;
+    if (cpr.playerCPR === null) return true; // CPR 数据缺失
+    return cpr.belowGreenMin;
   }
+
+  // /**
+  //  * Join 按钮禁用判定——组合名单排除与 CPR。
+  //  * 名单排除（不参与名单 / 限制名单无成员）对禁用具有最终决定权。
+  //  * @param {string|null} exclusion - judgeExclusion 的排除结论
+  //  * @param {Object|null} cpr - classifyCprValue 的归类结果
+  //  * @returns {boolean} 是否禁用
+  //  */
+  function shouldDisableJoin(exclusion, cpr) {
+    if (exclusion) return true;
+    return shouldDisableJoinForCpr(cpr);
+  }
+
+  // /**
+  //  * 空转档位（纯）：绿档 <1天、黄档 1~2天（含 2 天整）、红档 >2天。
+  //  * @param {number} idleDays - 空转天数
+  //  * @returns {string} "green" | "yellow" | "red"
+  //  */
+  function getIdleTier(idleDays) {
+    if (idleDays < RULES.idleTiers.yellowFromDays) return "green";
+    if (idleDays <= RULES.idleTiers.redFromDays) return "yellow";
+    return "red";
+  }
+
+  // /**
+  //  * 空转档位对应的颜色（纯）。
+  //  * @param {number} idleDays - 空转天数
+  //  * @returns {string} 颜色值
+  //  */
+  function getIdleColor(idleDays) {
+    return RULES.colors[getIdleTier(idleDays)];
+  }
+
+  // 档位劣化排序：green < yellow < red（Join 描边「取较差一档」用）
+  const TIER_RANK = { green: 0, yellow: 1, red: 2 };
+
+  // /**
+  //  * Join 按钮内包边样式（纯）：按「CPR 状态 × 空转档位取较差一档」着色，
+  //  * 与按钮是否被禁用（脚本禁用或游戏原生禁用）无关；无区间定义 → 无描边。
+  //  * 黄区且空转 <1天、或空转恰为 2天 → 黄边（#f08c00）。
+  //  * @param {string|null} cprStatus - CPR 状态（green/yellow/red/null）
+  //  * @param {number} idleDays - 空转天数
+  //  * @returns {string} boxShadow 样式字符串，无描边返回空字符串
+  //  */
+  function getBoxShadowStyle(cprStatus, idleDays) {
+    const cprRank = TIER_RANK[cprStatus];
+    if (cprRank === undefined) return "";
+    const idleTier = getIdleTier(idleDays);
+    const tier = cprRank >= TIER_RANK[idleTier] ? cprStatus : idleTier;
+    return `inset 0 0 0 2px ${RULES.colors.joinStroke[tier]}`;
+  }
+
+  // /**
+  //  * 角标底色（纯）：按 CPR 状态着色；无区间定义 → 默认黑。
+  //  * 底色不因名单排除而变红。
+  //  * @param {string|null} cprStatus - CPR 状态
+  //  * @returns {string} 颜色值
+  //  */
+  function getBadgeBackgroundColor(cprStatus) {
+    if (cprStatus === "green" || cprStatus === "yellow" || cprStatus === "red") {
+      return RULES.colors[cprStatus];
+    }
+    return RULES.colors.badgeDefault;
+  }
+
+  // /**
+  //  * 岗位提示文案拼接（纯）：被排除时固定「不参与」；
+  //  * 否则先取 CPR 提示，同时空转过长则拼为「CPR提示；空转时间过长」；
+  //  * 无 CPR 提示时单写「空转时间过长」；无任何提示返回 null（不设 title）。
+  //  * @param {{exclusion: string|null, cprHint: string|null, idleTooLong: boolean}} facts
+  //  * @returns {string|null} 提示文案
+  //  */
+  function composeSlotHint({ exclusion, cprHint, idleTooLong }) {
+    if (exclusion) return RULES.hints.excluded;
+    const parts = [];
+    if (cprHint) parts.push(cprHint);
+    if (idleTooLong) parts.push(RULES.hints.idleTooLong);
+    return parts.length > 0 ? parts.join(RULES.hints.separator) : null;
+  }
+
+  // /**
+  //  * 状态元信息（纯）：按六态状态表取值，未列出的状态按 unknown 处理。
+  //  * @param {string} status - 状态（卡片状态图标 aria-label）
+  //  * @returns {object} RULES.status 表项
+  //  */
+  function getStatusMeta(status) {
+    return RULES.status[status] || RULES.status.unknown;
+  }
+
+  // /**
+  //  * 覆盖层本地块显示信息（纯）。
+  //  * 名单排除的本地块优先级高于任何状态（即使 paused/等玩家也显示「这个OC不做」）；
+  //  * active 按空位数动态渲染：空位数为 0 显示本地结束时间，否则显示空转时间，
+  //  * 底色分别取状态色 / 空转档位色。
+  //  * @param {{exclusion: string|null, status: string, waitingCount: number, remaining: string}} facts
+  //  * @returns {{text: string, title: string, bgColor: string}}
+  //  */
+  function getLocalDisplayInfo({ exclusion, status, waitingCount, remaining }) {
+    if (exclusion) {
+      return {
+        text: RULES.exclusionBlock.text,
+        title: RULES.exclusionBlock.title,
+        bgColor: RULES.colors.red,
+      };
+    }
+
+    const meta = getStatusMeta(status);
+    if (meta.localMode === "active") {
+      if (waitingCount === 0) {
+        return {
+          text: meta.endPrefix + calcLocalTime(remaining),
+          title: meta.endTitle,
+          bgColor: meta.color,
+        };
+      }
+      const idleDays = getIdleDays(remaining, waitingCount);
+      return {
+        text: meta.idlePrefix + calculateIdleTime(remaining, waitingCount),
+        title: meta.idleTitleTemplate.replace("{count}", waitingCount),
+        bgColor: getIdleColor(idleDays),
+      };
+    }
+    return { text: meta.localText, title: meta.localTitle, bgColor: meta.localBg };
+  }
+
+  // ==================== 时间解析与格式化（纯） ====================
 
   // /**
   //  * 将 "dd:hh:mm:ss" 格式的时间字符串转换为总秒数
@@ -290,7 +403,7 @@
   }
 
   // /**
-  //  * 计算加入后的空转天数
+  //  * 计算加入后的空转天数：max(0, 倒计时秒数 − 空位数 × 24 小时) / 86400
   //  * @param {string} remaining - 剩余时间字符串
   //  * @param {number} waitingCount - 剩余空位数
   //  * @returns {number} 空转天数（浮点数）
@@ -350,17 +463,6 @@
   }
 
   // /**
-  //  * 获取空转状态对应的颜色
-  //  * @param {number} idleDays - 空转天数
-  //  * @returns {string} 颜色值
-  //  */
-  function getIdleColor(idleDays) {
-    if (idleDays < 1) return COLORS.IDLE.good;
-    if (idleDays >= 1 && idleDays <= 2) return COLORS.IDLE.warning;
-    return COLORS.IDLE.bad;
-  }
-
-  // /**
   //  * 格式化招募状态的计时器（显示空位总天数）
   //  * @param {number} waitingCount - 剩余空位数
   //  * @returns {string} 格式化后的时间字符串
@@ -374,85 +476,145 @@
     return `${formatTime(days)}:${formatTime(hours)}:${formatTime(minutes)}:${formatTime(seconds)}`;
   }
 
+  // ==================== 规则层 DOM 适配（读事实 + 委派纯函数） ====================
+
   // /**
-  //  * 获取本地显示信息
-  //  * @param {string} crimeName - 犯罪名称
-  //  * @param {string} status - 当前状态
-  //  * @param {number} waitingCount - 剩余空位数
-  //  * @param {string} remaining - 剩余时间
-  //  * @returns {Object} { text, title, bgColor }
+  //  * 根据页面显示名模糊匹配标准 OC 名（取最长匹配）。
+  //  * 候选集取四张表的键并集：OC_NOT_DO、INFLUENCE、CPRRange、RESTRICTION_OC_LIST；
+  //  * 名单类 OC 常常没有 INFLUENCE 权重数据，若只用 INFLUENCE 作候选会漏判。
+  //  * 忽略 MANAGER_CARE（管理员模式已随 ADR-0004 移除）。
+  //  * @param {string} inputName - 原始犯罪名称（页面标题）
+  //  * @returns {string|null} 匹配到的标准 OC 名，若无匹配则返回 null
   //  */
-  function getLocalDisplayInfo(
-    crimeName,
-    status,
-    waitingCount,
-    remaining,
-    card,
-  ) {
-    const matchedCrime = findMatchingCrimeName(crimeName);
-
-    // 名单排除（不参与名单 / 限制名单且无真实成员）
-    if (isExcludedOC(card, matchedCrime)) {
-      return {
-        text: "这个OC不做",
-        title: "该OC被标记为不参与",
-        bgColor: COLORS.SPECIAL,
-      };
-    }
-
-    if (status === "paused" || status === "recruiting") {
-      return {
-        text: "现在加入立刻开跑！",
-        title: "当前组织犯罪暂停或招募中，加入后立即开始",
-        bgColor: COLORS.IDLE.good,
-      };
-    }
-    if (status === "expiring") {
-      return {
-        text: "即将过期！建议加入！",
-        title: "当前组织犯罪即将过期，建议立即加入",
-        bgColor: COLORS.IDLE.good,
-      };
-    }
-    if (status === "active") {
-      if (waitingCount === 0) {
-        return {
-          text: "结束于 " + calcLocalTime(remaining),
-          title: "本地结束时间",
-          bgColor: statusColor(status),
-        };
-      }
-      const idleDays = getIdleDays(remaining, waitingCount);
-      return {
-        text: "空转 " + calculateIdleTime(remaining, waitingCount),
-        title: `加入后空转时间 = 倒计时 - 剩余空位数×24小时 (剩余空位: ${waitingCount})`,
-        bgColor: getIdleColor(idleDays),
-      };
-    }
-    return { text: "未知", title: "", bgColor: statusColor(status) };
+  function findMatchingCrimeName(inputName) {
+    const candidates = new Set();
+    Object.keys(RUNTIME_DATA.INFLUENCE).forEach((k) => candidates.add(k));
+    Object.keys(RUNTIME_DATA.CPRRange).forEach((k) => candidates.add(k));
+    RUNTIME_DATA.OC_NOT_DO.forEach((k) => candidates.add(k));
+    RUNTIME_DATA.RESTRICTION_OC_LIST.forEach((k) => candidates.add(k));
+    const matched = matchCrimeName(inputName, candidates);
+    if (!matched && isDebugMode)
+      console.warn(`No matching crime found for "${inputName}"`);
+    return matched;
   }
 
   // /**
-  //  * 获取按钮内包边样式
-  //  * @param {string} cprStatus - CPR状态 (green/yellow/red/null)
-  //  * @param {number} idleDays - 空转天数
-  //  * @returns {string} boxShadow样式字符串，无则返回空字符串
+  //  * 判定 OC 是否被名单排除（DOM 适配：读槽位事实后委派 judgeExclusion）。
+  //  * @param {Element} card - 犯罪卡片元素（判定限制名单成员数时使用）
+  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
+  //  * @returns {string|null} 排除原因：EXCLUSION_REASON.SPECIAL、
+  //  *   EXCLUSION_REASON.RESTRICTION_NO_MEMBER、null（未排除）
   //  */
-  function getBoxShadowStyle(cprStatus, idleDays) {
-    if (cprStatus === "green" || cprStatus === "yellow") {
-      if (idleDays < 1 && cprStatus === "green") {
-        return `inset 0 0 0 2px ${COLORS.JOIN_BOX.green}`;
-      }
-      if (idleDays >= 1 && idleDays < 2) {
-        return `inset 0 0 0 2px ${COLORS.JOIN_BOX.warning}`;
-      }
-      if (idleDays > 2) {
-        return `inset 0 0 0 2px ${COLORS.JOIN_BOX.red}`;
-      }
-    } else if (cprStatus === "red") {
-      return `inset 0 0 0 2px ${COLORS.JOIN_BOX.red}`;
+  function isExcludedOC(card, matchedCrime) {
+    const notOpening = card ? card.querySelector(SEL.notOpening) : null;
+    return judgeExclusion(matchedCrime, RUNTIME_DATA, {
+      hasNotOpening: notOpening !== null,
+      hasRealMember: notOpening
+        ? notOpening.querySelectorAll(SEL.validSlot).length > 0
+        : false,
+    });
+  }
+
+  // /**
+  //  * 获取指定标准 OC 名和岗位的权重值
+  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
+  //  * @param {string} jobName - 岗位名称
+  //  * @returns {number|null} 权重值（浮点数），若无数据返回 null
+  //  */
+  function getInfluenceFor(matchedCrime, jobName) {
+    if (!matchedCrime) return null;
+    if (!RUNTIME_DATA.INFLUENCE[matchedCrime]) {
+      if (isDebugMode) console.warn(`Crime "${matchedCrime}" not found`);
+      return null;
     }
-    return "";
+    if (RUNTIME_DATA.INFLUENCE[matchedCrime][jobName] === undefined) {
+      if (isDebugMode)
+        console.warn(`Job "${jobName}" not found in crime "${matchedCrime}"`);
+      return null;
+    }
+    return RUNTIME_DATA.INFLUENCE[matchedCrime][jobName];
+  }
+
+  // /**
+  //  * 获取指定标准 OC 名和岗位的 CPR 范围
+  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
+  //  * @param {string} jobName - 岗位名称
+  //  * @returns {Object|null} { greenRange: [min,max], yellowRange: [min,max] } 或 null
+  //  */
+  function getCPRRangeFor(matchedCrime, jobName) {
+    if (!matchedCrime) return null;
+    if (!RUNTIME_DATA.CPRRange[matchedCrime]) {
+      if (isDebugMode)
+        console.warn(`CPR Range for crime "${matchedCrime}" not found`);
+      return null;
+    }
+    if (RUNTIME_DATA.CPRRange[matchedCrime][jobName] === undefined) {
+      if (isDebugMode)
+        console.warn(
+          `CPR Range for job "${jobName}" not found in crime "${matchedCrime}"`,
+        );
+      return null;
+    }
+    return RUNTIME_DATA.CPRRange[matchedCrime][jobName];
+  }
+
+  // /**
+  //  * 归类玩家 CPR 与建议范围的相对位置（DOM 适配：读 CPR 后委派 classifyCprValue）。
+  //  * 角标颜色、悬浮提示、按钮禁用共用这一份归类，避免规则分叉。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
+  //  * @param {string} jobName - 岗位名称
+  //  * @returns {{playerCPR: number|null, status: string, direction: string|null, belowGreenMin: boolean}|null}
+  //  *   null 表示该犯罪/岗位没有 CPR 范围定义
+  //  */
+  function classifyCPR(card, matchedCrime, jobName) {
+    const range = getCPRRangeFor(matchedCrime, jobName);
+    if (!range) return null;
+    return classifyCprValue(getPlayerCPR(card, jobName), range);
+  }
+
+  // /**
+  //  * 检查玩家的 CPR 是否符合建议范围
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
+  //  * @param {string} jobName - 岗位名称
+  //  * @returns {string|null} 'green'|'yellow'|'red' 或 null（无范围定义）
+  //  */
+  function checkCPRRangeStatus(card, matchedCrime, jobName) {
+    const cpr = classifyCPR(card, matchedCrime, jobName);
+    return cpr ? cpr.status : null;
+  }
+
+  // /**
+  //  * 获取岗位状态说明文本（DOM 适配：委派 composeSlotHint）。
+  //  * 仅对 OC_NOT_DO、RESTRICTION_OC_LIST 和 CPRRange 中的 OC 生效。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
+  //  * @param {string} jobName - 岗位名称
+  //  * @returns {string|null} 状态说明或null（不显示提示）
+  //  */
+  function getJobStatusInfo(card, matchedCrime, jobName) {
+    const exclusion = isExcludedOC(card, matchedCrime);
+    const cprHint = getCprHint(classifyCPR(card, matchedCrime, jobName));
+    // 空转时间过长检查（对所有 OC 生效，除被名单排除的外）
+    const idleInfo = getIdleInfo(card);
+    const idleTooLong =
+      !exclusion &&
+      idleInfo !== null &&
+      idleInfo.idleDays > RULES.idleTooLongDays;
+    return composeSlotHint({ exclusion, cprHint, idleTooLong });
+  }
+
+  // /**
+  //  * 清除本脚本设置过的按钮 title：只处理带 data-oc-title 标记的按钮，
+  //  * 不碰游戏或其他脚本设置的 title。
+  //  * @param {Element} btn - Join 按钮元素
+  //  */
+  function clearOwnTitle(btn) {
+    if (btn.dataset.ocTitle !== undefined) {
+      btn.removeAttribute("title");
+      delete btn.dataset.ocTitle;
+    }
   }
 
   // /**
@@ -472,49 +634,24 @@
     o.levelEl.style.color = customText;
   }
 
-  // /**
-  //  * 判定岗位的 Join 按钮是否应被禁用
-  //  * @param {boolean} isSpecial - 是否在不参与名单中
-  //  * @param {Object|null} cpr - classifyCPR 的归类结果
-  //  * @returns {boolean} 是否禁用该按钮
-  //  */
-  function shouldDisableJoin(isSpecial, cpr) {
-    if (isSpecial) return true;
-    // 无 CPR 范围或 CPR 不红时不禁用
-    if (!cpr || cpr.status !== "red") return false;
-    if (cpr.playerCPR === null) return true; // CPR数据缺失
-    // CPR高于绿区上限的岗位不禁用（与重构前一致）
-    return cpr.belowGreenMin;
-  }
-
   // ==================== 状态判断 ====================
 
   // /**
-  //  * 状态对应的图标文字
+  //  * 状态对应的图标文字（按六态状态表）
   //  * @param {string} status - 状态
   //  * @returns {string} 带图标的文字
   //  */
   function statusIcon(status) {
-    if (status === "paused") return "⏸ 暂停中";
-    if (status === "active") return "▶ 进行中";
-    if (status === "recruiting") return "⏹ 招募中";
-    if (status === "expiring") return "⚠︎ 过期中";
-    if (status === "member unavailable") return "⏳︎ 等玩家";
-    return "❓ 未知";
+    return getStatusMeta(status).icon;
   }
 
   // /**
-  //  * 状态对应的背景色
+  //  * 状态对应的背景色（按六态状态表）
   //  * @param {string} status - 状态
   //  * @returns {string} 颜色值
   //  */
   function statusColor(status) {
-    if (status === "paused" || status === "member unavailable")
-      return "#757947";
-    if (status === "active") return "#62a362";
-    if (status === "recruiting") return "#4682b4";
-    if (status === "expiring") return "#c92a2a";
-    return "#033649";
+    return getStatusMeta(status).color;
   }
 
   // /**
@@ -566,7 +703,7 @@
   //  * 获取玩家在指定岗位的 CPR（成功率）数值
   //  * @param {Element} card - 犯罪卡片元素
   //  * @param {string} jobName - 岗位名称
-  //  * @returns {number|null} 成功率（整数），若未找到返回 null
+  //  * @returns {number|null} 成功率（整数）；缺失 / 非数字 / NaN 统一返回 null（读不到 CPR）
   //  */
   function getPlayerCPR(card, jobName) {
     const jobElements = card.querySelectorAll(
@@ -581,7 +718,8 @@
           SEL.successChance,
         );
         if (successChanceEl) {
-          return parseInt(successChanceEl.textContent.trim(), 10);
+          const cpr = parseInt(successChanceEl.textContent.trim(), 10);
+          return Number.isFinite(cpr) ? cpr : null;
         }
         break;
       }
@@ -591,6 +729,8 @@
 
   // /**
   //  * 获取空转信息
+  //  * 空位数一律取可加入槽位数（显式 joinable 过滤），不再用「全卡
+  //  * waitingJoin 计数」另算（单容器不变量下两者重合，见 readSlots 注释）。
   //  * @param {Element} card - 犯罪卡片元素
   //  * @returns {Object|null} { idleDays: number, waitingCount: number }
   //  */
@@ -598,7 +738,7 @@
     const timerEl = card.querySelector(SEL.timer);
     const remaining = timerEl ? timerEl.textContent.trim() : "";
     if (!remaining) return null;
-    const waitingCount = card.querySelectorAll(SEL.waitingJoin).length;
+    const waitingCount = readJoinableSlots(card).length;
 
     const idleDays = getIdleDays(remaining, waitingCount);
     return { idleDays, waitingCount };
@@ -1240,17 +1380,18 @@
     const status = getStatus(card);
     const remaining = timerSrc ? timerSrc.textContent.trim() : "";
 
-    const waitingSlots = card.querySelectorAll(
-      SEL.waitingJoin,
-    );
-    const waitingCount = waitingSlots.length;
+    // 单卡事实只读一次：名称匹配与排除结论每轮只算一次，
+    // 本地块 / 角标 / Join applier 都消费同一份规则层结论
+    const matchedCrime = findMatchingCrimeName(crimeName);
+    const exclusion = isExcludedOC(card, matchedCrime);
+    const waitingCount = readJoinableSlots(card).length;
 
     // 更新状态
     o.statusEl.textContent = statusIcon(status);
     o.statusEl.style.backgroundColor = statusColor(status);
 
-    // 更新计时器区域
-    if (status === "recruiting") {
+    // 更新计时器区域（计时模式按六态状态表）
+    if (getStatusMeta(status).timer === "recruiting") {
       // 显示空位总天数，格式 dd:hh:mm:ss
       o.timerEl.textContent = formatRecruitingTimer(waitingCount);
     } else {
@@ -1258,14 +1399,13 @@
     }
     o.timerEl.style.backgroundColor = statusColor(status);
 
-    // 获取本地显示信息
-    const localInfo = getLocalDisplayInfo(
-      crimeName,
+    // 获取本地显示信息（规则层纯判定，名单排除优先于任何状态）
+    const localInfo = getLocalDisplayInfo({
+      exclusion,
       status,
       waitingCount,
       remaining,
-      card,
-    );
+    });
     o.localEl.textContent = localInfo.text;
     o.localEl.title = localInfo.title;
     o.localEl.style.backgroundColor = localInfo.bgColor;
@@ -1354,6 +1494,7 @@
       SEL.panelTitle,
     );
     const crimeName = titleEl ? titleEl.textContent.trim() : "Unknown";
+    const matchedCrime = findMatchingCrimeName(crimeName);
 
     // 允许徽标出格
     notOpening.style.overflow = "visible";
@@ -1364,7 +1505,8 @@
       child.style.overflow = "visible";
 
       const jobName = slotJobName ?? "Unknown";
-      const jobInfluence = Math.round(getInfluence(crimeName, jobName));
+      // 权重缺失按 0 显示，不隐藏
+      const jobInfluence = Math.round(getInfluenceFor(matchedCrime, jobName) ?? 0);
 
       // 移除旧徽标
       child.querySelectorAll(".oc-corner-index").forEach((n) => n.remove());
@@ -1373,18 +1515,10 @@
       badge.className = "oc-corner-index";
       badge.textContent = jobInfluence.toString();
 
-      let bgColor = COLORS.CPR.default; // 默认黑色
-      const cprStatus = checkCPRRangeStatus(card, crimeName, jobName);
-
-      if (cprStatus === null) {
-        bgColor = COLORS.CPR.default;
-      } else if (cprStatus === "yellow") {
-        bgColor = COLORS.CPR.yellow;
-      } else if (cprStatus === "green") {
-        bgColor = COLORS.CPR.green;
-      } else if (cprStatus === "red") {
-        bgColor = COLORS.CPR.red;
-      }
+      // 底色只按 CPR 状态着色（不因名单排除而变红），规则层结论
+      const bgColor = getBadgeBackgroundColor(
+        checkCPRRangeStatus(card, matchedCrime, jobName),
+      );
 
       Object.assign(badge.style, {
         position: "absolute",
@@ -1404,7 +1538,7 @@
       });
 
       // 添加悬停提示（仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效）
-      const statusInfo = getJobStatusInfo(card, crimeName, jobName);
+      const statusInfo = getJobStatusInfo(card, matchedCrime, jobName);
       if (statusInfo) {
         badge.title = statusInfo;
       }
@@ -1433,6 +1567,7 @@
       card
         .querySelector(SEL.panelTitle)
         ?.textContent.trim() || "";
+    const matchedCrime = findMatchingCrimeName(crimeName);
     const timerEl = card.querySelector(SEL.timer);
     const remaining = timerEl ? timerEl.textContent.trim() : "";
     // 只处理可加入槽位（显式 joinable 过滤，与禁用/排序同一口径）
@@ -1446,7 +1581,7 @@
     joinableSlots.forEach(({ joinBtn, jobName }) => {
       if (!joinBtn) return;
       if (jobName === null) return;
-      const cprStatus = checkCPRRangeStatus(card, crimeName, jobName);
+      const cprStatus = checkCPRRangeStatus(card, matchedCrime, jobName);
 
       // 清除可能已有的内包边样式
       joinBtn.style.boxShadow = "";
@@ -1502,17 +1637,17 @@
 
       // 无planning但有玩家 → 标题变红
       if (!hasPlanning && hasValidSlot && titleEl) {
-        titleEl.style.color = "#ff0000";
+        titleEl.style.color = RULES.colors.planningRed;
       }
     });
   }
 
   // /**
   //  * 禁用不应加入的 Join 按钮，并添加悬浮提示
-  //  * - 特殊 OC 的所有 Join 按钮禁用
-  //  * - 非特殊 OC 中 CPR 为红色且低于下限的岗位禁用
-  //  * - CPR 为红色且高于上限的岗位不禁用，但添加悬浮提示
-  //  * - 空转 >2 天的按钮添加"空转时间过长"提示（与已有提示合并）
+  //  * - 名单排除（不参与名单 / 限制名单无成员）的所有可加入槽位禁用，最终决定权在排除结论
+  //  * - 非排除 OC 中 CPR 为红色且读不到 / 低于绿区下限的岗位禁用
+  //  * - CPR 为红色且高于绿区上限的岗位不禁用，但添加悬浮提示
+  //  * - title 只管理本脚本设置过的值（data-oc-title 标记），不碰其他脚本的 title
   //  * @param {Element} card - 犯罪卡片元素
   //  */
   function disableJoinButtons(card) {
@@ -1521,8 +1656,7 @@
     card.querySelectorAll("[data-oc-force-disabled]").forEach((btn) => {
       btn.disabled = false;
       delete btn.dataset.ocForceDisabled;
-      // 同时清除我们设置的 title（可选，但 title 可能被后续覆盖）
-      btn.removeAttribute("title");
+      clearOwnTitle(btn);
     });
 
     const crimeName =
@@ -1532,35 +1666,30 @@
     const matchedCrime = findMatchingCrimeName(crimeName);
     // 不参与名单无条件排除；限制名单只在无真实成员时排除
     const excluded = isExcludedOC(card, matchedCrime);
-    const isSpecial = excluded === EXCLUSION_REASON.SPECIAL;
-    const isRestrictionNoMember =
-      excluded === EXCLUSION_REASON.RESTRICTION_NO_MEMBER;
 
     const joinableSlots = readJoinableSlots(card);
 
     joinableSlots.forEach(({ joinBtn, jobName }) => {
       if (!joinBtn) return;
 
-      // 先清除title，以便重新设置（但不清除可能由其他脚本设置的title，这里我们只管理自己的title）
-      joinBtn.removeAttribute("title");
+      // 只清除本脚本设置过的 title，以便重新设置；游戏/其他脚本的 title 不动
+      clearOwnTitle(joinBtn);
 
       if (jobName === null) return;
 
-      // 获取禁用判定（与角标颜色共用同一份 CPR 归类）
-      const baseDisable = shouldDisableJoin(
-        isSpecial,
-        classifyCPR(card, crimeName, jobName),
+      // 获取禁用判定（与角标颜色共用同一份 CPR 归类；名单排除具有最终决定权）
+      const shouldDisable = shouldDisableJoin(
+        excluded,
+        classifyCPR(card, matchedCrime, jobName),
       );
 
-      // 按钮禁用：不参与名单与限制名单（无成员）一并禁用，与角标提示保持一致
-      const shouldDisable = baseDisable || isRestrictionNoMember;
-
       // 获取状态提示（与角标悬停提示一致）
-      const statusInfo = getJobStatusInfo(card, crimeName, jobName);
+      const statusInfo = getJobStatusInfo(card, matchedCrime, jobName);
 
-      // 设置状态提示（无论禁用与否都显示）
+      // 设置状态提示（无论禁用与否都显示），并标记归属以便后续只清理自己的值
       if (statusInfo) {
         joinBtn.title = statusInfo;
+        joinBtn.dataset.ocTitle = "true";
       }
 
       // 回收后此时仍 disabled 的只能是游戏原生禁用的按钮（脚本禁用的已在开头被恢复）。
@@ -1681,7 +1810,7 @@
 
       for (const { jobName } of joinableSlots) {
         if (jobName === null) continue;
-        const status = checkCPRRangeStatus(card, crimeName, jobName);
+        const status = checkCPRRangeStatus(card, matchedCrime, jobName);
         if (status === "green" || status === "yellow") {
           hasGreenYellow = true;
           // 一旦有green/yellow，立即归为列表1，无需继续检查
