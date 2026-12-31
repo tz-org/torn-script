@@ -534,16 +534,34 @@
   // ==================== 时间解析与格式化（纯） ====================
 
   // /**
+  //  * 共享时间解析：将 "dd:hh:mm:ss" 拆段并折算总秒数。
+  //  * 空串/缺失由各调用方按自身口径区分（未知/0），此处只负责格式判定。
+  //  * @param {string} timeText - 时间字符串，如 "01:12:30:45"
+  //  * @returns {{dd: number, hh: number, mm: number, ss: number, totalSeconds: number}|null}
+  //  *   非 4 段格式返回 null
+  //  */
+  function parseTimeParts(timeText) {
+    if (!timeText) return null;
+    const parts = timeText.split(":").map(Number);
+    if (parts.length !== 4) return null;
+    const [dd, hh, mm, ss] = parts;
+    return {
+      dd,
+      hh,
+      mm,
+      ss,
+      totalSeconds: dd * 86400 + hh * 3600 + mm * 60 + ss,
+    };
+  }
+
+  // /**
   //  * 将 "dd:hh:mm:ss" 格式的时间字符串转换为总秒数
   //  * @param {string} timeText - 时间字符串，如 "01:12:30:45"
-  //  * @returns {number} 总秒数
+  //  * @returns {number} 总秒数（缺失或格式非法返回 0）
   //  */
   function parseTimeToSeconds(timeText) {
-    if (!timeText) return 0;
-    const parts = timeText.split(":").map(Number);
-    if (parts.length !== 4) return 0;
-    const [dd, hh, mm, ss] = parts;
-    return dd * 86400 + hh * 3600 + mm * 60 + ss;
+    const parsed = parseTimeParts(timeText);
+    return parsed ? parsed.totalSeconds : 0;
   }
 
   // /**
@@ -568,12 +586,10 @@
   //  */
   function calculateIdleTime(timeText, waitingCount) {
     if (!timeText || timeText === "") return "未知";
-    const parts = timeText.split(":").map(Number);
-    if (parts.length !== 4) return "无效时间";
-    const [dd, hh, mm, ss] = parts;
-    const totalSeconds = dd * 86400 + hh * 3600 + mm * 60 + ss;
+    const parsed = parseTimeParts(timeText);
+    if (!parsed) return "无效时间";
     const occupiedSeconds = waitingCount * 86400;
-    let idleSeconds = totalSeconds - occupiedSeconds;
+    let idleSeconds = parsed.totalSeconds - occupiedSeconds;
     if (idleSeconds < 0) idleSeconds = 0;
 
     const days = Math.floor(idleSeconds / 86400);
@@ -592,11 +608,9 @@
   //  */
   function calcLocalTime(text) {
     if (!text || text === "") return "未知";
-    const parts = text.split(":").map(Number);
-    if (parts.length !== 4) return "无效时间";
-    const [dd, hh, mm, ss] = parts;
-    const totalSeconds = dd * 86400 + hh * 3600 + mm * 60 + ss;
-    const end = new Date(Date.now() + totalSeconds * 1000);
+    const parsed = parseTimeParts(text);
+    if (!parsed) return "无效时间";
+    const end = new Date(Date.now() + parsed.totalSeconds * 1000);
 
     const month = String(end.getMonth() + 1).padStart(2, "0");
     const day = String(end.getDate()).padStart(2, "0");
