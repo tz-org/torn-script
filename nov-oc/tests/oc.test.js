@@ -1248,3 +1248,222 @@ test('卡片移除后重新插入：倒计时监听重建，overlay 继续更新
   spy.disconnect();
   close();
 });
+
+// ==================== 规则层（一）已确认可见变化 ====================
+
+// 找一个「可点击（未被原生禁用）且位于可加入槽位」的 Join 按钮
+const findClickableJoinBtn = (card) =>
+  [...card.querySelectorAll('.joinButton___HsLtQ')].find(
+    (b) =>
+      !b.disabled && b.closest('.waitingJoin___xdWc1, .waitingJoin___nUKtz'),
+  );
+
+const setCardTimer = (card, text) => {
+  const timer = card.querySelector('.title___CHnYN, .title___b7wYN');
+  timer.textContent = text;
+};
+
+test('member unavailable：覆盖层本地块显示「等待玩家」，状态图标与底色沿用约定', async () => {
+  let cardId;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const card = window.document.querySelector('[data-oc-id]');
+      cardId = card.dataset.ocId;
+      card
+        .querySelector('.iconContainer___FDRP9')
+        .setAttribute('aria-label', 'member unavailable');
+    },
+  });
+  const card = doc.querySelector(`[data-oc-id="${cardId}"]`);
+  const overlay = card.querySelector('[data-oc-overlay]');
+  assert.ok(overlay, 'member unavailable 卡片仍应创建覆盖层');
+
+  const localEl = overlay.querySelector(
+    'span[title="有成员暂时无法行动，等待恢复"]',
+  );
+  assert.ok(localEl, '本地块应按等玩家状态设置 title');
+  assert.equal(localEl.textContent.trim(), '等待玩家');
+  assert.equal(localEl.style.backgroundColor, 'rgb(117, 121, 71)');
+
+  const statusEl = overlay.children[0].children[0];
+  assert.equal(statusEl.textContent.trim(), '⏳︎ 等玩家');
+  // 默认覆盖层配色（isUseLevelColor = false）：状态/计时/名称/等级四块统一灰底，
+  // 只有本地提示块按状态表着色（docs/RULES.md 第 7 节）
+  assert.equal(statusEl.style.backgroundColor, 'rgb(119, 119, 119)');
+  close();
+});
+
+test('失败/成功卡片选择器：当前哈希（failed___VeCWP / success___wyM7I）阻止覆盖层创建', async () => {
+  let failedId, successId;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const wdoc = window.document;
+      const cards = [...wdoc.querySelectorAll('[data-oc-id]')];
+      const mark = (card, cls) => {
+        const marker = wdoc.createElement('div');
+        marker.className = cls;
+        card.querySelector('.scenario___H5WJU').appendChild(marker);
+        return card.dataset.ocId;
+      };
+      failedId = mark(cards[0], 'failed___VeCWP');
+      successId = mark(cards[1], 'success___wyM7I');
+    },
+  });
+  const failedCard = doc.querySelector(`[data-oc-id="${failedId}"]`);
+  const successCard = doc.querySelector(`[data-oc-id="${successId}"]`);
+  assert.equal(
+    failedCard.querySelector('[data-oc-overlay]'),
+    null,
+    '失败卡片（当前哈希）不应创建覆盖层',
+  );
+  assert.equal(
+    successCard.querySelector('[data-oc-overlay]'),
+    null,
+    '成功卡片（当前哈希）不应创建覆盖层',
+  );
+  assert.equal(
+    doc.querySelectorAll('[data-oc-overlay]').length,
+    CARD_COUNT - 2,
+    '其余卡片仍创建覆盖层',
+  );
+  close();
+});
+
+test('Join title 归属：无提示时保留外部设置的 title，不写归属标记', async () => {
+  let foreignBtn;
+  const { close } = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} } },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      // 压低倒计时使空转不过长（空转 = 倒计时 - 空位数×24h，1 小时必截为 0），
+      // 且无 CPRRange 数据 → 该卡所有槽位都无脚本提示
+      setCardTimer(card, '00:01:00:00');
+      foreignBtn = findClickableJoinBtn(card);
+      assert.ok(foreignBtn, '前置：应找到可点击的 Join 按钮');
+      foreignBtn.title = '外部脚本提示';
+    },
+  });
+  assert.equal(
+    foreignBtn.title,
+    '外部脚本提示',
+    '脚本无提示时不应清除或覆盖其他脚本设置的 title',
+  );
+  assert.ok(
+    !foreignBtn.hasAttribute('data-oc-title'),
+    '脚本未设置 title 时不应写归属标记',
+  );
+  close();
+});
+
+test('Join title 归属：排除时写入脚本提示并标记归属，解除后只清除自己的 title', async () => {
+  let ownBtn, cardRef;
+  const { close } = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.OC_NOT_DO]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      cardRef = card;
+      // 压低倒计时，保证排除解除后没有「空转时间过长」提示干扰断言
+      setCardTimer(card, '00:01:00:00');
+      ownBtn = findClickableJoinBtn(card);
+      assert.ok(ownBtn, '前置：应找到可点击的 Join 按钮');
+    },
+  });
+  assert.equal(ownBtn.disabled, true, '排除时按钮应禁用');
+  assert.equal(ownBtn.title, '不参与', '排除时按钮 title 应为脚本提示');
+  assert.ok(ownBtn.hasAttribute('data-oc-title'), '脚本设置的 title 应带归属标记');
+
+  // 解除排除：改名 + 变更倒计时触发 tick 重判
+  cardRef.querySelector('.panelTitle___aAp8m').textContent = 'Other OC Title Freed';
+  setCardTimer(cardRef, '00:01:00:00X');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(ownBtn.disabled, false, '排除解除后应恢复可点');
+  assert.ok(!ownBtn.hasAttribute('title'), '脚本设置的 title 应被清除');
+  assert.ok(!ownBtn.hasAttribute('data-oc-title'), '归属标记应一并清除');
+  close();
+});
+
+// Join 描边断言：jsdom 对颜色的序列化可能是原始十六进制或 rgb 形式，两者都识别
+const strokeColorOf = (shadow) => {
+  if (!shadow) return '';
+  if (shadow.includes('#f08c00') || shadow.includes('240, 140, 0')) return 'yellow';
+  if (shadow.includes('#62a362') || shadow.includes('98, 163, 98')) return 'green';
+  if (shadow.includes('#ff0000') || shadow.includes('255, 0, 0')) return 'red';
+  return `unexpected:${shadow}`;
+};
+
+// 描边场景：给定 CPR 值与空转天数，返回 Break the Bank 上 Muscle #2
+// 可加入槽位 Join 按钮的描边颜色。空转天数由「倒计时 = 空位数×24h + 天数」精确构造。
+async function loadStrokeScenario({ playerCPR, idleDays }) {
+  let cardId;
+  const scenario = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.CPRRange]: {
+        [BREAK_THE_BANK]: {
+          [CPR_JOB]: { greenRange: [70, 100], yellowRange: [60, 80] },
+        },
+      },
+    },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      cardId = card.dataset.ocId;
+      const waitingCount = card.querySelectorAll(
+        '.waitingJoin___xdWc1, .waitingJoin___nUKtz',
+      ).length;
+      const totalDays = waitingCount + idleDays;
+      const dd = Math.floor(totalDays);
+      const hh = Math.round((totalDays - dd) * 24);
+      setCardTimer(
+        card,
+        `${String(dd).padStart(2, '0')}:${String(hh).padStart(2, '0')}:00:00`,
+      );
+      setJobCPR(card, playerCPR);
+    },
+  });
+  const card = scenario.document.querySelector(`[data-oc-id="${cardId}"]`);
+  const strokes = jobWrappers(card)
+    .map((w) => w.querySelector('.joinButton___HsLtQ'))
+    .filter(
+      (b) =>
+        b && b.closest('.waitingJoin___xdWc1, .waitingJoin___nUKtz'),
+    )
+    .map((b) => strokeColorOf(b.style.boxShadow));
+  return { strokes, close: scenario.close };
+}
+
+test('Join 描边：黄区 <1天 与恰 2 天显示黄边（#f08c00），红 CPR 恒红边', async () => {
+  // green CPR + 恰 2 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
+  const exact2 = await loadStrokeScenario({ playerCPR: 75, idleDays: 2 });
+  assert.ok(exact2.strokes.length > 0, '应存在可加入的 Muscle #2 Join 按钮');
+  assert.ok(
+    exact2.strokes.every((c) => c === 'yellow'),
+    `恰 2 天空转 + green CPR 应显示黄边，实际：${exact2.strokes.join(' | ')}`,
+  );
+  exact2.close();
+
+  // yellow CPR + <1 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
+  const yellowShort = await loadStrokeScenario({ playerCPR: 65, idleDays: 0.5 });
+  assert.ok(
+    yellowShort.strokes.every((c) => c === 'yellow'),
+    `黄区且空转 <1天 应显示黄边，实际：${yellowShort.strokes.join(' | ')}`,
+  );
+  yellowShort.close();
+
+  // red CPR → 恒红边（描边独立于禁用状态）
+  const redAny = await loadStrokeScenario({ playerCPR: 50, idleDays: 0.5 });
+  assert.ok(
+    redAny.strokes.every((c) => c === 'red'),
+    `red CPR 应显示红边，实际：${redAny.strokes.join(' | ')}`,
+  );
+  redAny.close();
+});
