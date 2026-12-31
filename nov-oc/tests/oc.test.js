@@ -1512,6 +1512,21 @@ const strokeColorOf = (shadow) => {
   return `unexpected:${shadow}`;
 };
 
+// 把卡片倒计时设为「空位数×24h + extraDays」对应的 dd:hh:mm:ss，
+// 用以精确构造空转档位（空转天数 = extraDays）。
+const setCardIdleDays = (card, extraDays) => {
+  const waitingCount = card.querySelectorAll(
+    '.waitingJoin___xdWc1, .waitingJoin___nUKtz',
+  ).length;
+  const totalDays = waitingCount + extraDays;
+  const dd = Math.floor(totalDays);
+  const hh = Math.round((totalDays - dd) * 24);
+  setCardTimer(
+    card,
+    `${String(dd).padStart(2, '0')}:${String(hh).padStart(2, '0')}:00:00`,
+  );
+};
+
 // 描边场景：给定 CPR 值与空转天数，返回 Break the Bank 上 Muscle #2
 // 可加入槽位 Join 按钮的描边颜色。空转天数由「倒计时 = 空位数×24h + 天数」精确构造。
 async function loadStrokeScenario({ playerCPR, idleDays }) {
@@ -1530,16 +1545,7 @@ async function loadStrokeScenario({ playerCPR, idleDays }) {
         (c) => crimeName(c) === BREAK_THE_BANK,
       );
       cardId = card.dataset.ocId;
-      const waitingCount = card.querySelectorAll(
-        '.waitingJoin___xdWc1, .waitingJoin___nUKtz',
-      ).length;
-      const totalDays = waitingCount + idleDays;
-      const dd = Math.floor(totalDays);
-      const hh = Math.round((totalDays - dd) * 24);
-      setCardTimer(
-        card,
-        `${String(dd).padStart(2, '0')}:${String(hh).padStart(2, '0')}:00:00`,
-      );
+      setCardIdleDays(card, idleDays);
       setJobCPR(card, playerCPR);
     },
   });
@@ -1864,17 +1870,8 @@ test('读不到 CPR（N/A）：判 red 无方向提示，Join 禁用带回收标
         (c) => crimeName(c) === BREAK_THE_BANK,
       );
       cardId = card.dataset.ocId;
-      // 压低倒计时使空转 <1 天，避免「空转时间过长」提示混入 title 断言
-      const waitingCount = card.querySelectorAll(
-        '.waitingJoin___xdWc1, .waitingJoin___nUKtz',
-      ).length;
-      const totalDays = waitingCount + 0.5;
-      const dd = Math.floor(totalDays);
-      const hh = Math.round((totalDays - dd) * 24);
-      setCardTimer(
-        card,
-        `${String(dd).padStart(2, '0')}:${String(hh).padStart(2, '0')}:00:00`,
-      );
+      // 压低倒计时使空转 0.5 天（<1 天），避免「空转时间过长」提示混入 title 断言
+      setCardIdleDays(card, 0.5);
       setJobCPR(card, 'N/A');
     },
   });
