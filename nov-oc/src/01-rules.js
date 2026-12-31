@@ -19,6 +19,20 @@
     // 「空转时间过长」提示阈值：空转天数 > 1（对所有未被排除的 OC 生效）
     idleTooLongDays: 1,
 
+    // 顶部数据同步状态条（docs/RULES.md §10）。
+    // colors：加载中/成功/失败底色（与状态表 recruiting/active/expiring 色同源）；
+    // cooldownMs：手动同步点击冷却；minLoadingMs：「加载中...」最小展示时长，
+    // CDN 秒回时避免用户以为点击无效。
+    statusBar: {
+      colors: {
+        loading: "#4682b4",
+        success: "#62a362",
+        error: "#c92a2a",
+      },
+      cooldownMs: 500,
+      minLoadingMs: 600,
+    },
+
     // 提示文案
     hints: {
       excluded: "不参与",

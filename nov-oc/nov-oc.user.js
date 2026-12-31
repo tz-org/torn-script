@@ -91,6 +91,20 @@
     // 「空转时间过长」提示阈值：空转天数 > 1（对所有未被排除的 OC 生效）
     idleTooLongDays: 1,
 
+    // 顶部数据同步状态条（docs/RULES.md §10）。
+    // colors：加载中/成功/失败底色（与状态表 recruiting/active/expiring 色同源）；
+    // cooldownMs：手动同步点击冷却；minLoadingMs：「加载中...」最小展示时长，
+    // CDN 秒回时避免用户以为点击无效。
+    statusBar: {
+      colors: {
+        loading: "#4682b4",
+        success: "#62a362",
+        error: "#c92a2a",
+      },
+      cooldownMs: 500,
+      minLoadingMs: 600,
+    },
+
     // 提示文案
     hints: {
       excluded: "不参与",
@@ -1343,7 +1357,7 @@
 
   function showLoadingMessage() {
     const container = createStatusContainer();
-    container.style.background = "#4682b4";
+    container.style.background = RULES.statusBar.colors.loading;
     container.innerHTML = `<span class="novoc-status-text">加载中...</span>`;
     container.style.cursor = "default";
     container.onclick = null;
@@ -1352,7 +1366,7 @@
 
   function showSuccessMessage(showTimestamp = false) {
     const container = createStatusContainer();
-    container.style.background = "#62a362";
+    container.style.background = RULES.statusBar.colors.success;
 
     let innerHTML = '<span class="novoc-status-text">已加载</span>';
 
@@ -1371,7 +1385,7 @@
 
   function showErrorMessage(usingOldData = false) {
     const container = createStatusContainer();
-    container.style.background = "#c92a2a";
+    container.style.background = RULES.statusBar.colors.error;
     const text = usingOldData ? "失败 · 当前使用旧数据" : "失败";
     container.innerHTML = `<span class="novoc-status-text">${text}</span>`;
     container.title = "点击手动同步数据";
@@ -1398,7 +1412,7 @@
     syncCooldown = true;
     setTimeout(() => {
       syncCooldown = false;
-    }, 500);
+    }, RULES.statusBar.cooldownMs);
 
     console.log(`[数据] 手动同步开始: ${DATA_CONFIG.url}`);
     removeAllMessages();
@@ -1415,8 +1429,11 @@
 
     // 保证「加载中...」至少可见一小段时间：CDN 秒回时用户否则会以为点击无效
     const elapsed = Date.now() - startedAt;
-    if (elapsed < 600) {
-      await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
+    const minLoadingMs = RULES.statusBar.minLoadingMs;
+    if (elapsed < minLoadingMs) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, minLoadingMs - elapsed),
+      );
     }
 
     if (success) {

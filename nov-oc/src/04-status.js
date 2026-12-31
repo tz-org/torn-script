@@ -93,7 +93,7 @@
 
   function showLoadingMessage() {
     const container = createStatusContainer();
-    container.style.background = "#4682b4";
+    container.style.background = RULES.statusBar.colors.loading;
     container.innerHTML = `<span class="novoc-status-text">加载中...</span>`;
     container.style.cursor = "default";
     container.onclick = null;
@@ -102,7 +102,7 @@
 
   function showSuccessMessage(showTimestamp = false) {
     const container = createStatusContainer();
-    container.style.background = "#62a362";
+    container.style.background = RULES.statusBar.colors.success;
 
     let innerHTML = '<span class="novoc-status-text">已加载</span>';
 
@@ -121,7 +121,7 @@
 
   function showErrorMessage(usingOldData = false) {
     const container = createStatusContainer();
-    container.style.background = "#c92a2a";
+    container.style.background = RULES.statusBar.colors.error;
     const text = usingOldData ? "失败 · 当前使用旧数据" : "失败";
     container.innerHTML = `<span class="novoc-status-text">${text}</span>`;
     container.title = "点击手动同步数据";
@@ -148,7 +148,7 @@
     syncCooldown = true;
     setTimeout(() => {
       syncCooldown = false;
-    }, 500);
+    }, RULES.statusBar.cooldownMs);
 
     console.log(`[数据] 手动同步开始: ${DATA_CONFIG.url}`);
     removeAllMessages();
@@ -165,8 +165,11 @@
 
     // 保证「加载中...」至少可见一小段时间：CDN 秒回时用户否则会以为点击无效
     const elapsed = Date.now() - startedAt;
-    if (elapsed < 600) {
-      await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
+    const minLoadingMs = RULES.statusBar.minLoadingMs;
+    if (elapsed < minLoadingMs) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, minLoadingMs - elapsed),
+      );
     }
 
     if (success) {
