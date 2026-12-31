@@ -132,22 +132,12 @@
 
   /**
    * 拉取失败提示：有旧缓存时明确告知正在使用旧数据，避免静默退回内置默认权重。
+   * 缓存判定与 shouldRefreshData 共用数据层的统一口径：
+   * 四张表任一在存储中存在即视为可回退，不只检查 INFLUENCE——
+   * 名单类 OC 常无权重数据，但仍有可复用的旧名单缓存。
    */
   function showFetchFailureMessage() {
-    // 五张表任一有旧数据即视为可回退，不只检查 INFLUENCE：
-    // 名单类 OC 常无权重数据，但仍有可复用的旧名单缓存。
-    // 存储形状由表声明描述：名单表存数组，映射表存对象。
-    const hasEntries = (table) => {
-      const value = GM_getValue(tableStorageKey(table), null);
-      if (value === null || value === undefined) return false;
-      if (isListTable(table)) {
-        return Array.isArray(value) && value.length > 0;
-      }
-      if (typeof value === "object") return Object.keys(value).length > 0;
-      return true;
-    };
-    const hasOldData = TABLES.some(hasEntries);
-    showErrorMessage(hasOldData);
+    showErrorMessage(hasCachedTableData());
   }
 
   /**

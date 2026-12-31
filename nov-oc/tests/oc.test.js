@@ -11,13 +11,12 @@ const isDataRequest = (url) =>
   url.startsWith(`${DATA_URL}?t=`) &&
   /^\d+$/.test(url.slice(DATA_URL.length + 3));
 
-// 静态数据制品的五张表（与脚本 TABLES 注册表一致）。
+// 静态数据制品的四张表（与脚本 TABLES 注册表一致；旧制品多出的 MANAGER_CARE 键被忽略）。
 const TABLE_KEYS = [
   'OC_NOT_DO',
   'INFLUENCE',
   'CPRRange',
   'RESTRICTION_OC_LIST',
-  'MANAGER_CARE',
 ];
 
 // 快照基线事实（独立 source of truth：保存的 OC 页面快照）
@@ -410,6 +409,33 @@ test('缓存过期拉取成功：新数据覆盖存储并刷新时间戳', async
   close();
 });
 
+test('统一缓存判定：四张表均为空容器但存储中存在时视为有缓存，不触发拉取', async () => {
+  // 统一口径（hasCachedTableData）：四张表任一在 GM 存储中存在（非 null）即有缓存，
+  // 空容器也算——freshCache 场景不应重复发请求。
+  const { requests, document: doc, errors, close } = await loadOC();
+  assert.deepEqual(errors, []);
+  assert.equal(requests.length, 0, '存储中已有四张表（含空容器）时不应发请求');
+  assert.equal(
+    doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent,
+    '已加载',
+  );
+  close();
+});
+
+test('统一缓存判定：仅空容器旧缓存 + 拉取失败，提示「当前使用旧数据」与刷新判定同口径', async () => {
+  const { document: doc, close } = await loadOC({
+    cache: { [STORAGE_KEYS.LAST_UPDATE]: Date.now() - 2 * 60 * 60 * 1000 },
+    data: { status: 500 },
+  });
+  const text = doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent;
+  assert.equal(
+    text,
+    '失败 · 当前使用旧数据',
+    '失败提示与 shouldRefreshData 共用 hasCachedTableData：任一表存在即视为可回退',
+  );
+  close();
+});
+
 test('fixture：函数形式响应按请求顺序返回（手动同步发起第二次 GET）', async () => {
   let calls = 0;
   const { requests, store, document: doc, errors, close } = await loadOC({
@@ -452,7 +478,7 @@ test('fixture：函数形式响应按请求顺序返回（手动同步发起第�
   close();
 });
 
-test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次写入缓存', async () => {
+test('静态数据拉取：单一 GET 取回整包数据制品，四张表一次写入缓存', async () => {
   const remote = payload({
     OC_NOT_DO: ['Manifest Cruelty'],
     INFLUENCE: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 20 } },
@@ -462,7 +488,6 @@ test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次
       },
     },
     RESTRICTION_OC_LIST: ['Manifest Cruelty'],
-    MANAGER_CARE: [BREAK_THE_BANK],
   });
   const startedAt = Date.now();
   const { requests, store, document: doc, errors, close } = await loadOC({
@@ -486,6 +511,11 @@ test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次
       `${key} 应整包写入当前脚本的存储键 ${STORAGE_KEYS[key]}`,
     );
   }
+  assert.equal(
+    store[STORAGE_KEYS.MANAGER_CARE],
+    undefined,
+    '脚本按四张表注册，不应写入旧表键 novoc_MANAGER_CARE',
+  );
   assert.ok(
     store[STORAGE_KEYS.LAST_UPDATE] >= startedAt,
     '拉取成功应刷新更新时间',
@@ -496,6 +526,91 @@ test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次
     '角标应基于整包写入的权重计算',
   );
   close();
+});
+
+test('新旧制品兼容：旧五表制品含 MANAGER_CARE 时正常加载并整包忽略该键，旧 GM 键不读取', async () => {
+  // 旧制品（阶段 3 生成器改造前）：四张必需表 + 多出的 MANAGER_CARE 键（含数据）。
+  // 校验只看四张必需表：多出的键被忽略而非整包拒绝。
+  const legacyArtifact = payload({ MANAGER_CARE: [BREAK_THE_BANK] });
+
+  // 只读包装 GM_getValue 记录读取的键，观测「旧 GM 键不再读取」。
+  const readKeys = [];
+  const { requests, store, document: doc, errors, close } = await loadOC({
+    cache: null,
+    data: legacyArtifact,
+    beforeEval(window) {
+      const orig = window.GM_getValue;
+      window.GM_getValue = (key, fallback) => {
+        readKeys.push(key);
+        return orig(key, fallback);
+      };
+    },
+  });
+
+  assert.deepEqual(errors, []);
+  assert.equal(requests.length, 1, '旧制品也应一次 GET 正常加载');
+  for (const key of TABLE_KEYS) {
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(store[STORAGE_KEYS[key]])),
+      legacyArtifact[key],
+      `${key} 应照常整包写入`,
+    );
+  }
+  assert.equal(
+    store[STORAGE_KEYS.MANAGER_CARE],
+    undefined,
+    'MANAGER_CARE 应被忽略，不写入存储',
+  );
+  assert.ok(
+    store[STORAGE_KEYS.LAST_UPDATE] > 0,
+    '旧制品加载成功后时间戳应正常刷新',
+  );
+  assert.equal(
+    doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent,
+    '已加载',
+    '旧五表制品应按成功加载处理',
+  );
+  assert.ok(
+    !readKeys.includes(STORAGE_KEYS.MANAGER_CARE),
+    '不应读取旧 GM 键 novoc_MANAGER_CARE',
+  );
+  assert.equal(
+    thiefBadge(doc).textContent,
+    '0',
+    'MANAGER_CARE 中的 OC 无权重数据，角标按 0 显示',
+  );
+  close();
+});
+
+test('旧 GM 键残留：novoc_MANAGER_CARE 有旧数据时被忽略，行为与无该键一致', async () => {
+  // 本地残留旧 GM 键（无 GM_deleteValue 权限，ADR-0004）：脚本加载时不读取它，
+  // 名单/权重/CPR 判定与干净环境完全一致。
+  const withLegacyKey = await loadOC({
+    cache: {
+      [STORAGE_KEYS.MANAGER_CARE]: [BREAK_THE_BANK],
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } },
+    },
+  });
+  const baseline = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } } },
+  });
+
+  assert.equal(
+    thiefBadge(withLegacyKey.document).textContent,
+    thiefBadge(baseline.document).textContent,
+    '旧 GM 键残留不应影响权重角标',
+  );
+  assert.deepEqual(
+    [...withLegacyKey.document.querySelectorAll('[data-oc-id]')].map(
+      (c) => c.dataset.ocId,
+    ),
+    [...baseline.document.querySelectorAll('[data-oc-id]')].map(
+      (c) => c.dataset.ocId,
+    ),
+    '旧 GM 键残留不应影响排序',
+  );
+  withLegacyKey.close();
+  baseline.close();
 });
 
 test('脏数据：缺表/表形状非法/响应非 JSON 时整包拒绝写入，旧缓存与时间戳保留', async () => {
@@ -542,7 +657,7 @@ test('脏数据：缺表/表形状非法/响应非 JSON 时整包拒绝写入，
       errors.some((e) => e.includes(message)),
       `${name}：失败原因应写入 console.error（期望含「${message}」，实际：${errors.join(' | ')}）`,
     );
-    // 整包拒绝：五张表与时间戳全部保持旧值
+    // 整包拒绝：四张表与时间戳全部保持旧值
     assert.deepEqual(
       store[STORAGE_KEYS.INFLUENCE],
       oldInfluence,
@@ -1145,13 +1260,12 @@ test('全局监听基线：document.body 上仅注册列表出现监听，不创
   close();
 });
 
-test('兜底判定 characterization：主数据表全空时名单/关注表运行时被重置，存储保留', async () => {
+test('兜底判定 characterization：主数据表全空时名单表运行时被重置，存储保留', async () => {
   // 既有口径钉住：applyDefaultData 的兜底判定只看三张主数据表
   // （OC_NOT_DO / INFLUENCE / CPRRange，TABLES 注册表中 gatesDefault 的三张）；
-  // 三者全空时会把 RESTRICTION_OC_LIST / MANAGER_CARE 一并重置为空——
-  // 即使它们在缓存里有数据。存储本身不受影响，仅运行时被清。
-  // 观测面选 RESTRICTION_OC_LIST（置底行为 DOM 可观测）；
-  // MANAGER_CARE 走同一重置循环，但其效果仅体现在犯罪名匹配候选集，不单独断言。
+  // 三者全空时会把 RESTRICTION_OC_LIST 一并重置为空——
+  // 即使它在缓存里有数据。存储本身不受影响，仅运行时被清。
+  // 观测面选 RESTRICTION_OC_LIST（置底行为 DOM 可观测）。
   const noMemberBeforeEval = (window) => {
     window.document.querySelectorAll('[data-oc-id]').forEach((card) => {
       const el = card.querySelector('.panelTitle___aAp8m');
@@ -1170,7 +1284,6 @@ test('兜底判定 characterization：主数据表全空时名单/关注表运�
   const wiped = await loadOC({
     cache: {
       [STORAGE_KEYS.RESTRICTION_OC_LIST]: [BREAK_THE_BANK],
-      [STORAGE_KEYS.MANAGER_CARE]: [BREAK_THE_BANK],
     },
     beforeEval: noMemberBeforeEval,
   });

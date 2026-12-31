@@ -2,7 +2,7 @@
 
   // /**
   //  * 根据页面显示名模糊匹配标准犯罪名（取最长匹配）。
-  //  * 候选集取五张表的并集：名单类 OC 常常没有 INFLUENCE 权重数据，
+  //  * 候选集取四张表的并集：名单类 OC 常常没有 INFLUENCE 权重数据，
   //  * 若只用 INFLUENCE 作候选，这些 OC 在提示/按钮/排序三处都会漏判。
   //  * @param {string} inputName - 原始犯罪名称
   //  * @returns {string|null} 匹配到的标准犯罪名称，若无匹配则返回 null
@@ -13,7 +13,6 @@
     Object.keys(RUNTIME_DATA.CPRRange).forEach((k) => candidates.add(k));
     RUNTIME_DATA.OC_NOT_DO.forEach((k) => candidates.add(k));
     RUNTIME_DATA.RESTRICTION_OC_LIST.forEach((k) => candidates.add(k));
-    RUNTIME_DATA.MANAGER_CARE.forEach((k) => candidates.add(k));
     const possibleMatches = [...candidates].filter((key) =>
       inputName.includes(key),
     );
@@ -93,7 +92,7 @@
 
   // /**
   //  * 归类玩家 CPR 与建议范围的相对位置。
-  //  * 角标颜色、悬浮提示、按钮禁用、管理员关注置顶共用这一份区间拆解与比较，
+  //  * 角标颜色、悬浮提示、按钮禁用共用这一份区间拆解与比较，
   //  * 避免规则分叉。
   //  * @param {Element} card - 犯罪卡片元素
   //  * @param {string} crimeName - 犯罪名称

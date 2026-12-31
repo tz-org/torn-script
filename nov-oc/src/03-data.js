@@ -4,14 +4,16 @@
     cacheHours: 1, // 缓存时间（小时），改为1小时同步一次
   };
 
-  // ==================== 表注册表（五张数据表的单一声明源） ====================
-  // 每张表的 key、存储默认值只在此声明一次；拉取汇总、存储、加载读取、失败检查、
-  // 默认值兜底全部按本注册表泛化循环。
+  // ==================== 表注册表（四张数据表的单一声明源） ====================
+  // 每张表的 key、存储默认值只在此声明一次；拉取汇总、校验、存储、加载读取、
+  // 失败检查、默认值兜底全部按本注册表泛化循环。
   // 存储形状由 default 描述：数组 = 名单表（运行时转 Set），对象 = 映射表
   // （运行时原样使用），代码里不再有形状分支。
   // gatesDefault：参与「是否完全没有远程数据」的兜底判定。沿用既有口径——
   // 只看 OC_NOT_DO / INFLUENCE / CPRRange 三张主数据表，全空时把全部表重置为
-  // 各自 default（含名单/关注表），判定集合不随泛化改变。
+  // 各自 default（含名单表），判定集合不随泛化改变。
+  // MANAGER_CARE 随管理员模式移除（ADR-0004）：不再注册、不再读取旧 GM 键
+  // novoc_MANAGER_CARE；旧制品多出的键在校验时被忽略。
   const TABLES = [
     {
       key: "OC_NOT_DO", // 始终置底的特殊OC
@@ -30,10 +32,6 @@
     },
     {
       key: "RESTRICTION_OC_LIST", // 动态限制OC（无成员时置底）
-      default: [],
-    },
-    {
-      key: "MANAGER_CARE", // 管理员关注的OC（参与犯罪名匹配）
       default: [],
     },
   ];
@@ -63,6 +61,9 @@
   // ==================== 默认数据 ====================
   // 各表默认值内联在 TABLES 注册表的 default 字段中（拉取失败/缓存缺失时兜底）。
 
+  // ==================== 数据层接口：拉取 ====================
+  // 单次 GET 数据制品（附时间戳防缓存），返回解析后的整包对象；HTTP 失败或
+  // 响应非 JSON 时 reject，不触碰存储。
   function fetchRemoteData() {
     const url = `${DATA_CONFIG.url}?t=${Date.now()}`;
     return new Promise((resolve, reject) => {
@@ -88,36 +89,50 @@
     });
   }
 
+  // ==================== 数据层接口：校验 ====================
+  // 先校验全部必需表的形状再放行：任一表缺失或形状非法即整包拒绝（抛错），
+  // 绝不允许只写入一半新数据。制品多出的键（如旧制品的 MANAGER_CARE）被忽略。
+  // 返回 [{ table, data }]，供存储接口整包写入。
+  function validatePayload(payload) {
+    if (
+      payload === null ||
+      typeof payload !== "object" ||
+      Array.isArray(payload)
+    ) {
+      throw new Error("Invalid payload");
+    }
+    return TABLES.map((table) => {
+      const data = payload[table.key];
+      if (!isValidTableData(table, data)) {
+        throw new Error(`Invalid table data: ${table.key}`);
+      }
+      return { table, data };
+    });
+  }
+
   function isValidTableData(table, data) {
     if (isListTable(table)) return Array.isArray(data);
     return data !== null && typeof data === "object" && !Array.isArray(data);
   }
 
+  // ==================== 数据层接口：存储 ====================
+  // 只接受校验通过的整包数据：逐表写入 GM 存储，最后刷新 novoc_LAST_UPDATE。
+  // 拉取/校验失败时不会调用本接口，旧缓存与旧时间戳原样保留。
+  function storePayload(stored) {
+    for (const { table, data } of stored) {
+      GM_setValue(tableStorageKey(table), data);
+    }
+    GM_setValue(GM_STORAGE_KEYS.LAST_UPDATE, Date.now());
+  }
+
+  // 拉取 + 校验 + 存储的同步编排：任何一步失败都抛错，由调用方决定提示文案。
   async function fetchAllData() {
     if (isDebugMode) console.log("[数据] 开始获取远程数据...");
 
     try {
       const payload = await fetchRemoteData();
-      if (
-        payload === null ||
-        typeof payload !== "object" ||
-        Array.isArray(payload)
-      ) {
-        throw new Error("Invalid payload");
-      }
-
-      // 先校验全部表再统一写入：避免只写入一半的新数据
-      const stored = TABLES.map((table) => {
-        const data = payload[table.key];
-        if (!isValidTableData(table, data)) {
-          throw new Error(`Invalid table data: ${table.key}`);
-        }
-        return { table, data };
-      });
-      for (const { table, data } of stored) {
-        GM_setValue(tableStorageKey(table), data);
-      }
-      GM_setValue(GM_STORAGE_KEYS.LAST_UPDATE, Date.now());
+      const stored = validatePayload(payload);
+      storePayload(stored);
 
       if (isDebugMode) {
         console.log(`[数据] 数据获取成功!`);
@@ -136,9 +151,11 @@
     }
   }
 
+  // ==================== 数据层接口：加载 ====================
+  // 从 GM 存储读取各表并做形状转换：名单表（default 为数组）运行时转 Set，
+  // 映射表原样使用，缺失时用声明默认值。只读 TABLES 注册表内声明的键，
+  // 旧 GM 键（如 novoc_MANAGER_CARE）不再读取。
   function loadDataFromStorage() {
-    // 读取 + 形状转换 + 单表默认兜底，按表声明泛化：
-    // 名单表（default 为数组）运行时转 Set；映射表原样使用，缺失时用声明默认值。
     for (const table of TABLES) {
       const data = GM_getValue(tableStorageKey(table), null);
       RUNTIME_DATA[table.key] = isListTable(table)
@@ -170,8 +187,9 @@
     }
   }
 
+  // ==================== 数据层接口：空默认值 ====================
+  // 兜底判定沿用既有口径：只看参与判定的三张主数据表（gatesDefault）是否全空。
   function applyDefaultData() {
-    // 兜底判定沿用既有口径：只看参与判定的三张主数据表（gatesDefault）是否全空。
     const isEmpty = (table) => {
       const value = RUNTIME_DATA[table.key];
       return isListTable(table)
@@ -190,6 +208,15 @@
     }
   }
 
+  // ==================== 统一缓存判定 ====================
+  // 「本地是否有缓存数据」的唯一口径：四张表任一在 GM 存储中存在（非 null）
+  // 即视为有缓存。是否需要刷新与失败提示能否回退共用本判定。
+  function hasCachedTableData() {
+    return TABLES.some(
+      (table) => GM_getValue(tableStorageKey(table), null) !== null,
+    );
+  }
+
   function getTimeAgo(timestamp) {
     const diff = Date.now() - timestamp;
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -202,14 +229,14 @@
   }
 
   function shouldRefreshData() {
-    const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
-    const hasData = GM_getValue(GM_STORAGE_KEYS.INFLUENCE, null) !== null;
+    const hasData = hasCachedTableData();
 
     if (!hasData) {
       if (isDebugMode) console.log("[数据] 存储中无数据，需要获取");
       return true;
     }
 
+    const lastUpdate = GM_getValue(GM_STORAGE_KEYS.LAST_UPDATE, null);
     if (!lastUpdate) {
       if (isDebugMode) console.log("[数据] 存储中无时间戳，需要获取");
       return true;
