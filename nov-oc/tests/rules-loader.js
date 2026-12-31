@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // 纯规则单测的公共加载器：把 src/00-config.js + src/01-rules.js 在受控作用域里
-// 求值，只注入 RUNTIME_DATA 与 02-facts 的 DOM 读取桩（纯判定函数不依赖它们）。
-// 不修改生产源码，不注入测试钩子——与 harness.js 的「唯一 seam」约定一致。
+// 求值，只注入 RUNTIME_DATA 与 01-rules 源码实际引用的 DOM 读取桩
+// getPlayerCPR（02-facts 同名函数的桩）。不修改生产源码，不注入测试钩子
+// ——与 harness.js 的「唯一 seam」约定一致。
 
 const ROOT = path.resolve(__dirname, '..');
 const CONFIG_SRC = fs.readFileSync(path.join(ROOT, 'src', '00-config.js'), 'utf8');
@@ -59,18 +60,14 @@ function loadRules(overrides = {}) {
       RESTRICTION_OC_LIST: new Set(),
     },
     getPlayerCPR = () => null,
-    readSlots = () => [],
-    getCurrentTab = () => 'recruiting',
   } = overrides;
 
   const factory = new Function(
     'RUNTIME_DATA',
     'getPlayerCPR',
-    'readSlots',
-    'getCurrentTab',
     `${CONFIG_SRC}\n${RULES_SRC}\nreturn { ${RETURNED} };`,
   );
-  return factory(runtimeData, getPlayerCPR, readSlots, getCurrentTab);
+  return factory(runtimeData, getPlayerCPR);
 }
 
 module.exports = { loadRules };
