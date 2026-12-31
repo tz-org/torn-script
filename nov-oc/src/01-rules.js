@@ -555,16 +555,21 @@
   //  * 候选集取四张表的键并集：OC_NOT_DO、INFLUENCE、CPRRange、RESTRICTION_OC_LIST；
   //  * 名单类 OC 常常没有 INFLUENCE 权重数据，若只用 INFLUENCE 作候选会漏判。
   //  * 忽略 MANAGER_CARE（管理员模式已随 ADR-0004 移除）。
+  //  * 名称匹配按处理轮次缓存（#18）：同轮内同标题只算一次，beginProcessingRound 重置。
   //  * @param {string} inputName - 原始犯罪名称（页面标题）
   //  * @returns {string|null} 匹配到的标准 OC 名，若无匹配则返回 null
   //  */
   function findMatchingCrimeName(inputName) {
+    if (PROCESSING_ROUND.nameMatches.has(inputName)) {
+      return PROCESSING_ROUND.nameMatches.get(inputName);
+    }
     const candidates = new Set();
     Object.keys(RUNTIME_DATA.INFLUENCE).forEach((k) => candidates.add(k));
     Object.keys(RUNTIME_DATA.CPRRange).forEach((k) => candidates.add(k));
     RUNTIME_DATA.OC_NOT_DO.forEach((k) => candidates.add(k));
     RUNTIME_DATA.RESTRICTION_OC_LIST.forEach((k) => candidates.add(k));
     const matched = matchCrimeName(inputName, candidates);
+    PROCESSING_ROUND.nameMatches.set(inputName, matched);
     if (!matched && isDebugMode)
       console.warn(`No matching crime found for "${inputName}"`);
     return matched;
@@ -658,26 +663,6 @@
   }
 
   // /**
-  //  * 获取岗位状态说明文本（DOM 适配：委派 composeSlotHint）。
-  //  * 仅对 OC_NOT_DO、RESTRICTION_OC_LIST 和 CPRRange 中的 OC 生效。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {string|null} 状态说明或null（不显示提示）
-  //  */
-  function getJobStatusInfo(card, matchedCrime, jobName) {
-    const exclusion = isExcludedOC(card, matchedCrime);
-    const cprHint = getCprHint(classifyCPR(card, matchedCrime, jobName));
-    // 空转时间过长检查（对所有 OC 生效，除被名单排除的外）
-    const idleInfo = getIdleInfo(card);
-    const idleTooLong =
-      !exclusion &&
-      idleInfo !== null &&
-      idleInfo.idleDays > RULES.idleTooLongDays;
-    return composeSlotHint({ exclusion, cprHint, idleTooLong });
-  }
-
-  // /**
   //  * 清除本脚本设置过的按钮 title：只处理带 data-oc-title 标记的按钮，
   //  * 不碰游戏或其他脚本设置的 title。
   //  * @param {Element} btn - Join 按钮元素
@@ -724,38 +709,4 @@
   //  */
   function statusColor(status) {
     return getStatusMeta(status).color;
-  }
-
-  // /**
-  //  * 检查 OC 是否存在"无planning有玩家"的排班异常岗位（DOM 适配，不读页签）。
-  //  * 是否红字 / 是否置顶由排班页签矩阵 judgePlanningEffects 按当前页签决定：
-  //  * Planning 置顶；Recruiting/Unknown 红字不置顶；Completed 两者皆不做。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @returns {boolean} true 表示存在排班异常岗位
-  //  */
-  function hasPlanningAnomalySlots(card) {
-    const wrappers = card.querySelectorAll(
-      SEL.jobWrapper,
-    );
-
-    for (const wrapper of wrappers) {
-      const slotIcon = wrapper.querySelector(
-        SEL.slotIcon,
-      );
-      const slotBody = wrapper.querySelector(
-        SEL.slotBody,
-      );
-
-      if (!slotIcon || !slotBody) continue;
-
-      const hasPlanning =
-        slotIcon.querySelector(SEL.planning) !== null;
-      const hasValidSlot =
-        slotBody.matches(SEL.validSlot);
-
-      if (!hasPlanning && hasValidSlot) {
-        return true;
-      }
-    }
-    return false;
   }

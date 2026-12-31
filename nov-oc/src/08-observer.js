@@ -5,7 +5,7 @@
 
   // /**
   //  * 释放卡片的倒计时 MutationObserver：断开、置空、移出登记表。
-  //  * 除 updateOverlay 内的创建处外，它是唯一读写 _ocOverlay._observer 的位置。
+  //  * 除 ensureTimerObserver 的创建处外，它是唯一读写 _ocOverlay._observer 的位置。
   //  * @param {Element} card - 犯罪卡片元素
   //  */
   function releaseTimerObserver(card) {
@@ -17,6 +17,31 @@
     // 卡片 ID 的归还由调用方 disconnectDetachedCardObservers 负责。
     if (scenario && scenario._ocOverlay) scenario._ocOverlay._observer = null;
     cardsWithTimerObserver.delete(card);
+  }
+
+  // /**
+  //  * 确保卡片的倒计时 MutationObserver 存在（只在全量路径调用，#18）。
+  //  * 去重：已有监听（含卡片重新插入前未释放的场景）不再重复创建。
+  //  * tick 回调与全量路径共用同一刷新入口 refreshCard，保证覆盖层所有区块
+  //  * 与全部 applier 每 tick 一起刷新（追认修复 a/b 的行为面不变）。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  */
+  function ensureTimerObserver(card) {
+    const o = getOverlayState(card);
+    if (!o || o._observer) return;
+    const timerSrc = card.querySelector(SEL.timer);
+    if (!timerSrc) return;
+    o._observer = new MutationObserver(() => {
+      // tick 是一个独立处理轮次：先重置轮次缓存，再走统一刷新入口
+      beginProcessingRound();
+      refreshCard(card);
+    });
+    o._observer.observe(timerSrc, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    cardsWithTimerObserver.add(card);
   }
 
   // ==================== 卡片列表出现/消失监听 ====================
@@ -67,14 +92,12 @@
               console.log(
                 "[data-oc-id] 检测到新卡片 " + newCards.length + " 个",
               );
-            // 对新卡片应用简化显示
-            const isCompletedPage = getCurrentTab() === "completed";
-            newCards.forEach((card) => {
-              applyCardOverlays(card, isCompletedPage);
-            });
+            // 新卡批次是一个处理轮次：与全量路径共用批量刷新入口（#18）
+            const { isCompletedPage, keys } =
+              refreshCardsWithSortKeys(newCards);
             // 重新排序；Completed 页签不排序（与 applyOverlays 行为面一致）
             if (!isCompletedPage) {
-              requestAnimationFrame(() => sortCrimeCards());
+              requestAnimationFrame(() => sortCrimeCards(keys));
             }
           }
         }

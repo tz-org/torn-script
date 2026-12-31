@@ -29,23 +29,6 @@
   }
 
   // /**
-  //  * 获取空转信息
-  //  * 空位数一律取可加入槽位数（显式 joinable 过滤），不再用「全卡
-  //  * waitingJoin 计数」另算（单容器不变量下两者重合，见 readSlots 注释）。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @returns {Object|null} { idleDays: number, waitingCount: number }
-  //  */
-  function getIdleInfo(card) {
-    const timerEl = card.querySelector(SEL.timer);
-    const remaining = timerEl ? timerEl.textContent.trim() : "";
-    if (!remaining) return null;
-    const waitingCount = readJoinableSlots(card).length;
-
-    const idleDays = getIdleDays(remaining, waitingCount);
-    return { idleDays, waitingCount };
-  }
-
-  // /**
   //  * 获取卡片当前状态
   //  * @param {Element} card - 犯罪卡片元素
   //  * @returns {string} 状态字符串（paused/active/recruiting/expiring/member unavailable/空字符串）
@@ -93,9 +76,19 @@
     return slots;
   }
 
-  // 可加入槽位视图：高亮/禁用/排序共用同一显式过滤口径。
-  const readJoinableSlots = (card) =>
-    readSlots(card).filter((s) => s.joinable);
+  // ==================== 处理轮次内的页签识别 ====================
+  // /**
+  //  * 当前处理轮次的页签识别结果：每轮只调用 getCurrentTab 一次（#18）。
+  //  * 轮次边界由 beginProcessingRound 划定（批量刷新一批一次、tick 一次），
+  //  * 轮内页签不会中途变化——全部消费方共享同一份结论。
+  //  * @returns {string} 'recruiting' | 'planning' | 'completed' | 'unknown'
+  //  */
+  function getRoundTab() {
+    if (PROCESSING_ROUND.tab === null) {
+      PROCESSING_ROUND.tab = getCurrentTab();
+    }
+    return PROCESSING_ROUND.tab;
+  }
 
   // /**
   //  * 检查当前OC页签状态
@@ -115,4 +108,100 @@
       }
     }
     return "unknown";
+  }
+
+  // ==================== 单卡事实（每卡每轮只读一次） ====================
+  // /**
+  //  * 读取单张卡片的全部 DOM 事实——每卡每轮只调用一次（#18）。
+  //  * 覆盖层块、角标、Join 禁用/描边、排班红字与排序键全部消费返回值，
+  //  * 不再各自重读 DOM；调用方负责轮次边界（轮次开始时已 beginProcessingRound）。
+  //  * 名称匹配与排除结论在本函数内只算一次，由全部消费方共享。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @returns {object} 卡事实：
+  //  *   card / notOpening（首个槽位容器，角标溢出样式用）/
+  //  *   crimeName（页面标题，缺失为 ""，显示兜底 "Unknown" 由消费方处理）/
+  //  *   crimeLevel（缺失为 "?"）/ levelVal / matchedCrime / exclusion /
+  //  *   status / remaining（倒计时文本，缺失为 ""）/
+  //  *   slots（全量槽位事实，含 cpr 归类、jobInfluence、hint）/
+  //  *   joinableSlots / waitingCount / idleDays /
+  //  *   wrappers（排班事实：wrapper / titleEl / anomaly）/
+  //  *   planningAnomaly（是否存在排班异常岗位）
+  //  */
+  function readCardFacts(card) {
+    const titleEl = card.querySelector(SEL.panelTitle);
+    const levelVal = card.querySelector(SEL.levelValue);
+    const timerSrc = card.querySelector(SEL.timer);
+    const crimeName = titleEl ? titleEl.textContent.trim() : "";
+    const crimeLevel = levelVal ? levelVal.textContent.trim() : "?";
+    const remaining = timerSrc ? timerSrc.textContent.trim() : "";
+    const status = getStatus(card);
+
+    // 名称匹配按轮次缓存（PROCESSING_ROUND.nameMatches）；
+    // 排除判定每卡每轮只算一次，覆盖层/角标/Join/排序共享
+    const matchedCrime = findMatchingCrimeName(crimeName);
+    const exclusion = isExcludedOC(card, matchedCrime);
+
+    const slots = readSlots(card);
+    const notOpening = card.querySelector(SEL.notOpening);
+    const joinableSlots = slots.filter((s) => s.joinable);
+    const waitingCount = joinableSlots.length;
+    const idleDays = getIdleDays(remaining, waitingCount);
+    // 「空转时间过长」提示：remaining 为空时 idleDays 为 0，
+    // 与旧实现「读不到倒计时则无提示」数值等价
+    const idleTooLong = !exclusion && idleDays > RULES.idleTooLongDays;
+
+    // 每槽位事实：CPR 归类（读 CPR 每岗每轮一次）、权重角标数值、悬浮提示各只算一次；
+    // 角标 / Join 禁用 / Join 描边共用同一份归类结论
+    const slotFacts = slots.map((s) => {
+      const cpr =
+        s.jobName === null ? null : classifyCPR(card, matchedCrime, s.jobName);
+      return {
+        ...s,
+        cpr,
+        // 权重缺失按 0 显示；岗位 label 缺失时按 "Unknown" 查询，结果同样为 0
+        jobInfluence: Math.round(
+          getInfluenceFor(matchedCrime, s.jobName ?? "Unknown") ?? 0,
+        ),
+        hint: composeSlotHint({ exclusion, cprHint: getCprHint(cpr), idleTooLong }),
+      };
+    });
+    // 可加入槽位视图必须引用 enrich 后的槽位事实（含 cpr/hint），
+    // 与角标共用同一份归类结论；数量与原始过滤一致
+    const joinableSlotFacts = slotFacts.filter((s) => s.joinable);
+
+    // 排班事实：每岗位只解析一次；红字 applier 与排序置顶共用同一份结论
+    const wrappers = Array.from(card.querySelectorAll(SEL.jobWrapper)).map(
+      (wrapper) => {
+        const slotIcon = wrapper.querySelector(SEL.slotIcon);
+        const slotBody = wrapper.querySelector(SEL.slotBody);
+        const anomaly =
+          !!slotIcon &&
+          !!slotBody &&
+          !slotIcon.querySelector(SEL.planning) &&
+          slotBody.matches(SEL.validSlot);
+        return {
+          wrapper,
+          titleEl: wrapper.querySelector(SEL.jobTitle),
+          anomaly,
+        };
+      },
+    );
+
+    return {
+      card,
+      notOpening,
+      crimeName,
+      crimeLevel,
+      levelVal,
+      matchedCrime,
+      exclusion,
+      status,
+      remaining,
+      slots: slotFacts,
+      joinableSlots: joinableSlotFacts,
+      waitingCount,
+      idleDays,
+      wrappers,
+      planningAnomaly: wrappers.some((w) => w.anomaly),
+    };
   }

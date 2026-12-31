@@ -99,61 +99,44 @@
   }
 
   // /**
-  //  * 覆盖层单一渲染入口：整页全量刷新路径（经 updateOverlay）与单卡倒计时
-  //  * tick 路径（经 timer observer 回调）都只调它，两条路径产出完全一致的显示。
-  //  * 所有输入（OC 名称/等级/状态/倒计时/空位数）现场重读，不使用创建时闭包旧值
-  //  * （追认修复 b：OC 改名后立即按新名称判定）；applier 全集（角标/禁用/高亮/
-  //  * 排班图标检查）在此统一调用（追认修复 a：tick 路径此前漏调排班图标检查）。
-  //  * @param {Element} card - 犯罪卡片元素
+  //  * 覆盖层块渲染：只更新五个区块的文本与底色（#18）。
+  //  * 全量刷新路径（经 refreshCard）与单卡倒计时 tick 路径（经 timer observer
+  //  * 回调 → refreshCard）都传入当轮 readCardFacts 的同一份卡事实，两条路径
+  //  * 产出完全一致的显示。所有输入均来自当轮事实，不使用创建时闭包旧值
+  //  * （追认修复 b：OC 改名后 tick 按新名称判定）；角标与 Join/排班 applier
+  //  * 由 refreshCard 统一调用（追认修复 a：tick 路径同样重跑全部 applier）。
   //  * @param {Object} o - 覆盖层元素对象（scenario._ocOverlay，由调用点传入）
+  //  * @param {Object} facts - 当轮 readCardFacts 的卡事实
   //  */
-  function renderOverlay(card, o) {
-    const titleEl = card.querySelector(
-      SEL.panelTitle,
-    );
-    const levelVal = card.querySelector(
-      SEL.levelValue,
-    );
-    const timerSrc = card.querySelector(SEL.timer);
-
-    const crimeName = titleEl ? titleEl.textContent.trim() : "Unknown";
-    const crimeLevel = levelVal ? levelVal.textContent.trim() : "?";
-    const status = getStatus(card);
-    const remaining = timerSrc ? timerSrc.textContent.trim() : "";
-
-    // 单卡事实只读一次：名称匹配与排除结论每轮只算一次，
-    // 本地块 / 角标 / Join applier 都消费同一份规则层结论
-    const matchedCrime = findMatchingCrimeName(crimeName);
-    const exclusion = isExcludedOC(card, matchedCrime);
-    const waitingCount = readJoinableSlots(card).length;
-
+  function renderOverlay(o, facts) {
     // 更新状态
-    o.statusEl.textContent = statusIcon(status);
-    o.statusEl.style.backgroundColor = statusColor(status);
+    o.statusEl.textContent = statusIcon(facts.status);
+    o.statusEl.style.backgroundColor = statusColor(facts.status);
 
     // 更新计时器区域（计时模式按六态状态表）
-    if (getStatusMeta(status).timer === "recruiting") {
+    if (getStatusMeta(facts.status).timer === "recruiting") {
       // 显示空位总天数，格式 dd:hh:mm:ss
-      o.timerEl.textContent = formatRecruitingTimer(waitingCount);
+      o.timerEl.textContent = formatRecruitingTimer(facts.waitingCount);
     } else {
-      o.timerEl.textContent = remaining;
+      o.timerEl.textContent = facts.remaining;
     }
-    o.timerEl.style.backgroundColor = statusColor(status);
+    o.timerEl.style.backgroundColor = statusColor(facts.status);
 
     // 获取本地显示信息（规则层纯判定，名单排除优先于任何状态）
     const localInfo = getLocalDisplayInfo({
-      exclusion,
-      status,
-      waitingCount,
-      remaining,
+      exclusion: facts.exclusion,
+      status: facts.status,
+      waitingCount: facts.waitingCount,
+      remaining: facts.remaining,
     });
     o.localEl.textContent = localInfo.text;
     o.localEl.title = localInfo.title;
     o.localEl.style.backgroundColor = localInfo.bgColor;
 
     // 根据配置设置名称和等级的背景色
-    if (isUseLevelColor && levelVal) {
-      const levelColor = window.getComputedStyle(levelVal).color || "inherit";
+    if (isUseLevelColor && facts.levelVal) {
+      const levelColor =
+        window.getComputedStyle(facts.levelVal).color || "inherit";
       o.nameEl.style.backgroundColor = levelColor;
       o.nameEl.style.color = "#fff";
       o.levelEl.style.backgroundColor = levelColor;
@@ -165,54 +148,22 @@
       o.levelEl.style.color = COLOR_CRIME_NAME_TEXT;
     }
 
-    o.nameEl.textContent = crimeName;
-    o.levelEl.textContent = `Lv.${crimeLevel}`;
+    o.nameEl.textContent = facts.crimeName || "Unknown";
+    o.levelEl.textContent = `Lv.${facts.crimeLevel}`;
 
     // 如果使用自定义颜色，统一所有块的颜色
     if (!isUseLevelColor) {
       applyCustomColorToOverlay(o);
     }
-
-    // applier 全集：两条刷新路径在此统一调用（角标在此，其余三项复用共享尾段）
-    applyCornerNumbers(card);
-    applySlotAppliers(card);
   }
 
   // /**
   //  * 读取卡片的覆盖层元素对象；覆盖层不存在（失败/成功卡片、未启用）时返回 null。
-  //  * updateOverlay 与 applyCardOverlays 兜底分支共用同一守卫口径。
+  //  * refreshCard 与 ensureTimerObserver 共用同一守卫口径。
   //  * @param {Element} card - 犯罪卡片元素
   //  * @returns {Object|null} scenario._ocOverlay 或 null
   //  */
   function getOverlayState(card) {
     const scenario = card.querySelector(SEL.scenario);
     return (scenario && scenario._ocOverlay) || null;
-  }
-
-  // /**
-  //  * 全量刷新路径入口：渲染覆盖层并确保倒计时监听存在。
-  //  * 渲染统一走 renderOverlay；本函数只负责守卫与监听生命周期。
-  //  * @param {Element} card - 犯罪卡片元素
-  //  */
-  function updateOverlay(card) {
-    const o = getOverlayState(card);
-    if (!o) return;
-
-    renderOverlay(card, o);
-
-    // 监听倒计时变化以实时更新
-    const timerSrc = card.querySelector(SEL.timer);
-    if (timerSrc && !o._observer) {
-      o._observer = new MutationObserver(() => {
-        // tick 路径与全量路径共用 renderOverlay，保证覆盖层所有区块
-        // 与全部 applier 每 tick 一起刷新
-        renderOverlay(card, o);
-      });
-      o._observer.observe(timerSrc, {
-        childList: true,
-        characterData: true,
-        subtree: true,
-      });
-      cardsWithTimerObserver.add(card);
-    }
   }

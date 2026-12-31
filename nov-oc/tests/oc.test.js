@@ -1775,6 +1775,77 @@ test('排序：动态新增卡片的重排按页签门控（Completed 不重排�
   completed.close();
 });
 
+// ==================== 渲染与监听重构（#18）：角标节点 identity 回归 ====================
+
+// tick 与全量刷新都应「更新或创建」角标，而不是先删后建：
+// 刷新前后必须是同一个 DOM 节点（isConnected + 槽位直接子元素引用相等），
+// 且槽位内不出现重建出来的第二个角标。
+
+test('tick 刷新复用角标节点：更新而非先删后建', async () => {
+  const { window, document: doc, errors, close } = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } } },
+  });
+  assert.deepEqual(errors, []);
+  const slot = thiefSlot(doc);
+  const badge = slot.querySelector(':scope > .oc-corner-index');
+  assert.ok(badge, '前置：角标应存在');
+  assert.equal(badge.textContent, '88');
+
+  const card = slot.closest('[data-oc-id]');
+  const timer = card.querySelector('.title___CHnYN, .title___b7wYN');
+  assert.ok(timer, '卡片应含倒计时元素');
+
+  // 用覆盖层写入次数确认 tick 刷新确实发生（与「卡片移除」测试同一观测法）
+  const overlay = card.querySelector('[data-oc-overlay]');
+  const mutations = [];
+  const spy = new window.MutationObserver(() => mutations.push(1));
+  spy.observe(overlay, { childList: true, characterData: true, subtree: true });
+
+  timer.textContent = `${timer.textContent.trim()}X`;
+  assert.ok(
+    await waitFor(() => mutations.length > 0, 1000),
+    '前置：变更倒计时应触发 tick 刷新',
+  );
+  spy.disconnect();
+
+  assert.ok(badge.isConnected, 'tick 刷新后角标节点应被复用（同一节点仍在文档中）');
+  assert.equal(
+    slot.querySelector(':scope > .oc-corner-index'),
+    badge,
+    '槽位直接子元素中不应出现重建的第二个角标',
+  );
+  assert.equal(doc.querySelectorAll('.oc-corner-index').length, BADGE_COUNT, 'tick 刷新后角标总数不变');
+  close();
+});
+
+test('全量刷新复用角标节点：手动同步后同一角标节点更新为新权重', async () => {
+  const { document: doc, errors, close } = await loadOC({
+    cache: null,
+    data: (request, callIndex) =>
+      payload({ INFLUENCE: { [BREAK_THE_BANK]: { [THIEF_SLOT]: callIndex === 0 ? 41 : 20 } } }),
+  });
+  assert.deepEqual(errors, []);
+  const slot = thiefSlot(doc);
+  const badge = slot.querySelector(':scope > .oc-corner-index');
+  assert.ok(badge, '前置：角标应存在');
+  assert.equal(badge.textContent, '41');
+
+  // 点击状态区 = 手动同步：第二次 GET 成功后走全量刷新路径 applyOverlays
+  doc.getElementById('novoc-sync-status').click();
+  assert.ok(
+    await waitFor(() => badge.isConnected && badge.textContent === '20', 3000),
+    '全量刷新应把角标更新为新权重（同一节点）',
+  );
+  assert.ok(badge.isConnected, '全量刷新后角标节点应被复用而非重建');
+  assert.equal(
+    slot.querySelector(':scope > .oc-corner-index'),
+    badge,
+    '槽位直接子元素中不应出现重建的第二个角标',
+  );
+  assert.equal(doc.querySelectorAll('.oc-corner-index').length, BADGE_COUNT, '全量刷新后角标总数不变');
+  close();
+});
+
 test('Join 描边：黄区 <1天 与恰 2 天显示黄边（#f08c00），红 CPR 恒红边', async () => {
   // green CPR + 恰 2 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
   const exact2 = await loadStrokeScenario({ playerCPR: 75, idleDays: 2 });

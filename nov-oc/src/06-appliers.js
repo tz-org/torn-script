@@ -1,46 +1,49 @@
   // ==================== appliers ====================
 
   // /**
-  //  * 为卡片中每个岗位添加权重角标（右下角）
-  //  * 根据 CPR 范围设置不同背景色
-  //  * @param {Element} card - 犯罪卡片元素
+  //  * 确保槽位上存在角标节点：直接子元素中已有则复用（更新内容），
+  //  * 没有才创建（#18）。tick 与全量刷新都不再先删后建。
+  //  * @param {Element} slot - 槽位元素
+  //  * @returns {Element} 角标节点
   //  */
+  function ensureCornerBadge(slot) {
+    const existing = slot.querySelector(":scope > .oc-corner-index");
+    // 清理历史版本可能遗留在槽位深处的角标（正常只有直接子元素这一份）
+    slot.querySelectorAll(".oc-corner-index").forEach((n) => {
+      if (n !== existing) n.remove();
+    });
+    if (existing) return existing;
+    const badge = document.createElement("div");
+    badge.className = "oc-corner-index";
+    slot.appendChild(badge);
+    return badge;
+  }
 
-  function applyCornerNumbers(card) {
-    const notOpening = card.querySelector(
-      SEL.notOpening,
-    );
+  // /**
+  //  * 为卡片中每个岗位添加权重角标（右下角）：更新或创建，节点复用（#18）。
+  //  * 数值 / 底色 / 悬停提示全部消费同一份卡事实（readCardFacts），
+  //  * 每卡每轮只算一次；重复调用结果一致。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {Object} facts - readCardFacts 的卡事实
+  //  */
+  function applyCornerNumbers(card, facts) {
+    const notOpening = facts.notOpening;
     if (!notOpening) return;
-
-    const titleEl = card.querySelector(
-      SEL.panelTitle,
-    );
-    const crimeName = titleEl ? titleEl.textContent.trim() : "Unknown";
-    const matchedCrime = findMatchingCrimeName(crimeName);
 
     // 允许徽标出格
     notOpening.style.overflow = "visible";
 
-    for (const { slot: child, jobName: slotJobName } of readSlots(card)) {
+    for (const sf of facts.slots) {
+      const child = sf.slot;
       const cs = getComputedStyle(child);
       if (cs.position === "static") child.style.position = "relative";
       child.style.overflow = "visible";
 
-      const jobName = slotJobName ?? "Unknown";
-      // 权重缺失按 0 显示，不隐藏
-      const jobInfluence = Math.round(getInfluenceFor(matchedCrime, jobName) ?? 0);
-
-      // 移除旧徽标
-      child.querySelectorAll(".oc-corner-index").forEach((n) => n.remove());
-
-      const badge = document.createElement("div");
-      badge.className = "oc-corner-index";
-      badge.textContent = jobInfluence.toString();
+      const badge = ensureCornerBadge(child);
+      badge.textContent = sf.jobInfluence.toString();
 
       // 底色只按 CPR 状态着色（不因名单排除而变红），规则层结论
-      const bgColor = getBadgeBackgroundColor(
-        checkCPRRangeStatus(card, matchedCrime, jobName),
-      );
+      const bgColor = getBadgeBackgroundColor(sf.cpr ? sf.cpr.status : null);
 
       Object.assign(badge.style, {
         position: "absolute",
@@ -59,61 +62,60 @@
         userSelect: "none",
       });
 
-      // 添加悬停提示（仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效）
-      const statusInfo = getJobStatusInfo(card, matchedCrime, jobName);
-      if (statusInfo) {
-        badge.title = statusInfo;
+      // 悬停提示（仅对OC_NOT_DO、RESTRICTION_OC_LIST和CPRRange中的OC生效）；
+      // 节点复用后无提示时必须清除，不得残留上一轮的值
+      if (sf.hint) {
+        badge.title = sf.hint;
+      } else {
+        badge.removeAttribute("title");
       }
-
-      child.appendChild(badge);
     }
   }
 
+  // applier 显式列表（#18）：新增 applier 只需在此登记。
+  const SLOT_APPLIERS = [
+    disableJoinButtons,
+    applyJoinButtonHighlights,
+    applyPlanningIconCheck,
+  ];
+
   // /**
-  //  * 覆盖层之外的 applier 共享尾段：renderOverlay 与 applyCardOverlays 的
-  //  * 兜底分支共用，新增 applier 只需改这一处（角标另行处理，见各调用点）。
+  //  * 覆盖层之外的 applier 共享尾段：refreshCard 的全量路径与 tick 路径都经
+  //  * 这里调用；各 applier 幂等，可重复调用结果一致。
   //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {Object} facts - readCardFacts 的卡事实
   //  */
-  function applySlotAppliers(card) {
-    disableJoinButtons(card);
-    applyJoinButtonHighlights(card);
-    applyPlanningIconCheck(card);
+  function applySlotAppliers(card, facts) {
+    for (const apply of SLOT_APPLIERS) {
+      apply(card, facts);
+    }
   }
 
   // /**
   //  * 为可加入的 Join 按钮添加内包边（基于空转时间和CPR状态）
   //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {Object} facts - readCardFacts 的卡事实
   //  */
-  function applyJoinButtonHighlights(card) {
-    const crimeName =
-      card
-        .querySelector(SEL.panelTitle)
-        ?.textContent.trim() || "";
-    const matchedCrime = findMatchingCrimeName(crimeName);
-    const timerEl = card.querySelector(SEL.timer);
-    const remaining = timerEl ? timerEl.textContent.trim() : "";
+  function applyJoinButtonHighlights(card, facts) {
     // 只处理可加入槽位（显式 joinable 过滤，与禁用/排序同一口径）
-    const joinableSlots = readJoinableSlots(card);
-    const waitingCount = joinableSlots.length;
+    if (facts.waitingCount === 0 || !facts.remaining) return;
 
-    if (waitingCount === 0 || !remaining) return;
+    const idleDays = facts.idleDays;
 
-    const idleDays = getIdleDays(remaining, waitingCount);
-
-    joinableSlots.forEach(({ joinBtn, jobName }) => {
-      if (!joinBtn) return;
-      if (jobName === null) return;
-      const cprStatus = checkCPRRangeStatus(card, matchedCrime, jobName);
+    for (const sf of facts.joinableSlots) {
+      if (!sf.joinBtn) continue;
+      if (sf.jobName === null) continue;
+      const cprStatus = sf.cpr ? sf.cpr.status : null;
 
       // 清除可能已有的内包边样式
-      joinBtn.style.boxShadow = "";
+      sf.joinBtn.style.boxShadow = "";
 
       // 获取并应用内包边样式
       const boxShadow = getBoxShadowStyle(cprStatus, idleDays);
       if (boxShadow) {
-        joinBtn.style.boxShadow = boxShadow;
+        sf.joinBtn.style.boxShadow = boxShadow;
       }
-    });
+    }
   }
 
   // /**
@@ -122,45 +124,25 @@
   //  * - 无planning但有validSlot → 标题变红（玩家状态异常）
   //  * - 无planning且无validSlot → 空位，不处理
   //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {Object} facts - readCardFacts 的卡事实
   //  */
-  function applyPlanningIconCheck(card) {
-    // 排班页签矩阵：Completed 不做红字；Planning/Recruiting/Unknown 均红字
-    if (!judgePlanningEffects(getCurrentTab()).redText) return;
+  function applyPlanningIconCheck(card, facts) {
+    // 排班页签矩阵：Completed 不做红字；Planning/Recruiting/Unknown 均红字。
+    // 页签每轮只识别一次（getRoundTab），全轮共享同一份矩阵结论。
+    if (!judgePlanningEffects(getRoundTab()).redText) return;
 
-    const wrappers = card.querySelectorAll(
-      SEL.jobWrapper,
-    );
-
-    wrappers.forEach((wrapper) => {
+    for (const w of facts.wrappers) {
       // 清除之前设置的样式
-      wrapper.style.boxShadow = "";
-      const titleEl = wrapper.querySelector(SEL.jobTitle);
-      if (titleEl) {
-        titleEl.style.color = "";
+      w.wrapper.style.boxShadow = "";
+      if (w.titleEl) {
+        w.titleEl.style.color = "";
       }
 
-      const slotIcon = wrapper.querySelector(
-        SEL.slotIcon,
-      );
-      const slotBody = wrapper.querySelector(
-        SEL.slotBody,
-      );
-
-      if (!slotIcon || !slotBody) return;
-
-      // 检查是否有planning图标
-      const hasPlanning =
-        slotIcon.querySelector(SEL.planning) !== null;
-
-      // 检查是否有玩家（validSlot）
-      const hasValidSlot =
-        slotBody.matches(SEL.validSlot);
-
-      // 无planning但有玩家 → 标题变红
-      if (!hasPlanning && hasValidSlot && titleEl) {
-        titleEl.style.color = RULES.colors.planningRed;
+      // 无planning但有玩家 → 标题变红（anomaly 已含槽位头部与主体存在的判定）
+      if (w.anomaly && w.titleEl) {
+        w.titleEl.style.color = RULES.colors.planningRed;
       }
-    });
+    }
   }
 
   // /**
@@ -170,8 +152,9 @@
   //  * - CPR 为红色且高于绿区上限的岗位不禁用，但添加悬浮提示
   //  * - title 只管理本脚本设置过的值（data-oc-title 标记），不碰其他脚本的 title
   //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {Object} facts - readCardFacts 的卡事实
   //  */
-  function disableJoinButtons(card) {
+  function disableJoinButtons(card, facts) {
     // 回收脚本自己强制禁用的按钮：只处理带可回收标记的按钮，
     // 游戏原生 disabled 的按钮不带标记，故不会被误恢复。
     card.querySelectorAll("[data-oc-force-disabled]").forEach((btn) => {
@@ -180,36 +163,25 @@
       clearOwnTitle(btn);
     });
 
-    const crimeName =
-      card
-        .querySelector(SEL.panelTitle)
-        ?.textContent.trim() || "";
-    const matchedCrime = findMatchingCrimeName(crimeName);
-    // 不参与名单无条件排除；限制名单只在无真实成员时排除
-    const excluded = isExcludedOC(card, matchedCrime);
+    // 排除结论与 CPR 归类共用 facts 中同一份结论
+    const excluded = facts.exclusion;
 
-    const joinableSlots = readJoinableSlots(card);
-
-    joinableSlots.forEach(({ joinBtn, jobName }) => {
-      if (!joinBtn) return;
+    for (const sf of facts.joinableSlots) {
+      const joinBtn = sf.joinBtn;
+      if (!joinBtn) continue;
 
       // 只清除本脚本设置过的 title，以便重新设置；游戏/其他脚本的 title 不动
       clearOwnTitle(joinBtn);
 
-      if (jobName === null) return;
+      if (sf.jobName === null) continue;
 
       // 获取禁用判定（与角标颜色共用同一份 CPR 归类；名单排除具有最终决定权）
-      const shouldDisable = shouldDisableJoin(
-        excluded,
-        classifyCPR(card, matchedCrime, jobName),
-      );
+      const shouldDisable = shouldDisableJoin(excluded, sf.cpr);
 
-      // 获取状态提示（与角标悬停提示一致）
-      const statusInfo = getJobStatusInfo(card, matchedCrime, jobName);
-
-      // 设置状态提示（无论禁用与否都显示），并标记归属以便后续只清理自己的值
-      if (statusInfo) {
-        joinBtn.title = statusInfo;
+      // 获取状态提示（与角标悬停提示一致），无论禁用与否都显示，
+      // 并标记归属以便后续只清理自己的值
+      if (sf.hint) {
+        joinBtn.title = sf.hint;
         joinBtn.dataset.ocTitle = "true";
       }
 
@@ -224,44 +196,84 @@
           joinBtn.dataset.ocForceDisabled = "true";
         }
       }
-    });
+    }
   }
 
-  /**
-   * 对单张犯罪卡片应用全部功能
-   * @param {Element} card - 犯罪卡片元素
-   * @param {boolean} isCompletedPage - 是否为 Completed 页签（只应用 CPR 角标）
-   */
-  function applyCardOverlays(card, isCompletedPage) {
-    applyCornerNumbers(card);
-    // Completed页面只需要CPR角标
-    if (isCompletedPage) return;
+  // /**
+  //  * 统一刷新入口（#18）：全量路径（applyOverlays / 新卡批次，经
+  //  * refreshCardsWithSortKeys）与单卡倒计时 tick 路径（timer observer 回调）
+  //  * 都只经本函数刷新单卡。每次调用先读一次卡事实，角标、覆盖层块、Join、
+  //  * 排班全部消费同一份结论；applier 幂等，重复调用结果一致。
+  //  * 轮次边界由调用方负责：批量路径在批次开始时 beginProcessingRound，
+  //  * tick 回调每次先 beginProcessingRound。
+  //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {Object} [options]
+  //  * @param {boolean} [options.isCompletedPage=false] - Completed 页签只画角标
+  //  * @param {boolean} [options.createOverlayIfMissing=false] - 全量路径创建缺失
+  //  *   覆盖层并确保倒计时监听；tick 路径保持既有行为面（不创建，只刷新已存在的）
+  //  * @returns {Object} readCardFacts 的卡事实（供批量路径计算排序键复用）
+  //  */
+  function refreshCard(
+    card,
+    { isCompletedPage = false, createOverlayIfMissing = false } = {},
+  ) {
+    const facts = readCardFacts(card);
+
+    // 角标单一应用路径：全量与 tick 都只在这里更新（节点复用）
+    applyCornerNumbers(card, facts);
+
+    // Completed页签只需要CPR角标
+    if (isCompletedPage) return facts;
 
     if (isShowOverlay) {
-      ensureOverlay(card);
-      updateOverlay(card);
+      if (createOverlayIfMissing) ensureOverlay(card);
+      const o = getOverlayState(card);
+      if (o) renderOverlay(o, facts);
+      if (createOverlayIfMissing) ensureTimerObserver(card);
     }
-    // 覆盖层未能创建时（失败/成功卡片、isShowOverlay 关闭）renderOverlay
-    // 不会执行，此处兜底补跑其余 applier，保持原有行为面。
-    // 覆盖层存在时 renderOverlay 内已统一调用，不重复执行。
-    if (!getOverlayState(card)) {
-      applySlotAppliers(card);
-    }
+
+    // 覆盖层存在时块渲染与 applier 全集一起刷新；覆盖层未能创建时
+    // （失败/成功卡片、isShowOverlay 关闭）兜底补跑其余 applier，保持原有行为面。
+    applySlotAppliers(card, facts);
+    return facts;
   }
 
-  /**
-   * 对当前所有犯罪卡片应用全部功能
-   */
-  function applyOverlays() {
-    const isCompletedPage = getCurrentTab() === "completed";
+  // /**
+  //  * 批量刷新一个处理轮次：全量刷新与新卡批次两条路径共用（#18）。
+  //  * 轮次开始重置轮次缓存，页签每轮识别一次；每卡刷新一次并即时计算排序键，
+  //  * 排序与渲染共享同一份卡事实。
+  //  * @param {Element[]|NodeList} cards - 本轮要刷新的卡片
+  //  * @returns {{isCompletedPage: boolean, keys: Map}} 页签门控与每卡排序键
+  //  */
+  function refreshCardsWithSortKeys(cards) {
+    beginProcessingRound();
+    const tab = getRoundTab();
+    const isCompletedPage = tab === "completed";
+    const planningEffects = judgePlanningEffects(tab);
+    const keys = new Map();
+    for (const card of cards) {
+      const facts = refreshCard(card, {
+        isCompletedPage,
+        createOverlayIfMissing: true,
+      });
+      if (!isCompletedPage) {
+        // 每卡每轮排序键只算一次，与渲染消费同一份 facts
+        keys.set(card, computeCardSortKey(collectSortFacts(facts, planningEffects)));
+      }
+    }
+    return { isCompletedPage, keys };
+  }
 
-    const cards = document.querySelectorAll("[data-oc-id]");
-    cards.forEach((card) => {
-      applyCardOverlays(card, isCompletedPage);
-    });
+  // /**
+  //  * 对当前所有犯罪卡片应用全部功能（全量刷新路径入口）
+  //  */
+  function applyOverlays() {
+    const { isCompletedPage, keys } = refreshCardsWithSortKeys(
+      document.querySelectorAll("[data-oc-id]"),
+    );
     // Completed页面不执行排序
     if (!isCompletedPage) {
-      // 排序使用requestAnimationFrame避免阻塞主线程
-      requestAnimationFrame(() => sortCrimeCards());
+      // 排序使用requestAnimationFrame避免阻塞主线程；排序键已在轮内算好
+      requestAnimationFrame(() => sortCrimeCards(keys));
     }
   }

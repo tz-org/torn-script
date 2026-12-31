@@ -36,3 +36,18 @@
 
   // 格式化工具函数
   const formatTime = (num) => String(num).padStart(2, "0");
+
+  // ==================== 处理轮次缓存 ====================
+  // 一个「处理轮次」= 一次批量刷新（applyOverlays / 新卡批次）或一次单卡
+  // 倒计时 tick。轮次开始时调用 beginProcessingRound 重置；轮内页签识别与
+  // 名称匹配只算一次，覆盖层、角标、Join、排班、排序共享同一份结论（#18）。
+  // 数据重载（loadDataFromStorage）后必然经 applyOverlays 开新轮，缓存不会跨数据版本复用。
+  const PROCESSING_ROUND = {
+    tab: null, // 轮内已识别的当前页签（null = 未识别）
+    nameMatches: new Map(), // 轮内名称匹配结果（页面标题 → 标准 OC 名或 null）
+  };
+
+  function beginProcessingRound() {
+    PROCESSING_ROUND.tab = null;
+    PROCESSING_ROUND.nameMatches.clear();
+  }

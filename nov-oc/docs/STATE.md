@@ -20,6 +20,7 @@
 - **#19 脚本侧数据层四表化已落地（2027-01-01）**：`src/03-data.js` 拆分为拉取/校验/存储/加载/空默认值接口；表注册固定为四张表（`MANAGER_CARE` 不再注册，旧 GM 键 `novoc_MANAGER_CARE` 不再读取，旧制品多出的该键整包忽略）；「本地是否有缓存数据」统一为 `hasCachedTableData`（`shouldRefreshData` 与失败提示共用）；移除无用全局点击钩子 `window.__novocSyncClick`。状态条文案/颜色/定位/手动同步/冷却/加载态行为不变。
 - **#17 规则层（二）排班矩阵与排序已落地（2027-01-01）**：排班页签矩阵进入 `RULES.planningMatrix`（Planning 红字且置顶、Recruiting/Unknown 红字不置顶、Completed 皆不做，未识别页签按 unknown 行处理），红字 applier 与排序消费同一矩阵结论；排序分组改为显式映射（排班异常置顶 → 等玩家置顶 → 优质 → 普通 → 全红 → 不参与置底 → 限制无成员置底），非排除的等玩家卡单列置顶组，排除名单卡即使同时等玩家仍置底；组内状态权重显式固化（`expiring 1 → paused 2 → recruiting 3 → active 4 → other 5`，删除 `""=0` 与 `||5` 兜底）；同为 active 按空转天数升序、无可加入空位取 9999，其余同分保持原序；排序键由纯函数 `computeCardSortKey`/`compareCardSortKeys` 计算并每卡每轮只算一次，排序比较不读 DOM。新增 17 条排序纯函数单测（`tests/sort-rules.test.js`，加载器提取至 `tests/rules-loader.js`）与 5 条 jsdom 回归（等玩家置顶、Unknown 不置顶且红字保留、排除置底优先、等玩家组内同分保序、Completed 不排序）。
 - **#20 数据管线四表化已落地（2027-01-01）**：`data/policy.json` 移除 `MANAGER_CARE`，人工策略收敛为三张表；`tools/build-data.mjs` 校验三张策略表并输出四张数据表（`TABLE_ORDER`/`POLICY_TABLES`/`LIST_TABLES` 同步收缩，校验失败不写制品的行为不变）；`data.json` 由生成器重新生成，36 个 OC、161 个岗位、156 个真实权重 + 5 个占位权重（Caught in the Crossfire）不变，diff 仅删去 `MANAGER_CARE` 块；生成器 50 条离线测试更新为「三张策略表 → 四张制品表」口径，并新增「策略多出 MANAGER_CARE 即失败」用例；`node tools/build-data.mjs --check` 退出 0。
+- **#18 渲染与监听重构已落地（2027-01-01）**：`src/02-facts.js` 新增 `readCardFacts` 单一卡事实读取入口——每卡每轮只读一次 DOM（名称/等级/状态/倒计时/槽位及其可加入标记/CPR 归类/权重/提示/排班事实），覆盖层块、角标、Join 禁用/描边、排班红字与排序键全部消费同一份结论；`src/00-config.js` 增加处理轮次缓存（`beginProcessingRound`/`PROCESSING_ROUND`），页签识别与名称匹配每轮只算一次；`src/06-appliers.js` 以 `refreshCard` 收敛全量路径（applyOverlays/新卡批次经 `refreshCardsWithSortKeys`）与倒计时 tick 路径为同一刷新入口，移除 `applyCardOverlays` 与 `renderOverlay` 的重复角标应用路径；角标改为「更新或创建」（`ensureCornerBadge`），tick 不再先删后建；applier 收为显式列表 `SLOT_APPLIERS` 且幂等；`src/07-sort.js` 排序键由同一份 facts 预计算、比较不读 DOM，轮次外新卡补算自成小轮；监听生命周期保持：卡片移除即断开倒计时监听并归还卡片 ID、重新插入可重建（`ensureTimerObserver` 去重）。新增 2 条 jsdom 节点 identity 回归（tick 与全量刷新复用角标节点）。既有 162 条 + 新增 2 条共 164 条全绿，零用户可见行为变化。
 - 第 11 节可见变化中的排序相关项已随 #17 全部落地；`data/policy.json` 与 `data.json` 已随 #20 移除 `MANAGER_CARE`（文档与规则手册同步收口属票 #21）。
 
 ## 执行清单
@@ -36,7 +37,7 @@
 
 - [x] 阶段 0 规则梳理与 grilling：核实 1.6.12 规则分叉与 1.6.5 管理员模式历史，确认统一口径并写入 `docs/RULES.md`、ADR-0003/0004、GLOSSARY/STATE
 - [ ] 阶段 1 规则层与低风险修复：`src/` 骨架 + `tools/build-userscript.mjs`（含 `--check`）原样迁移并保 33 条 jsdom 全绿（已完成，见 #15）；`src/01-rules.js` 的 `RULES` + 纯判定函数落地；实施 `docs/RULES.md` 第 11 节 7 项可见变化与选择器哈希更新（`failed___VeCWP` / `success___wyM7I`）；补纯规则测试
-- [ ] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化
+- [x] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化（已完成，见 #18）
 - [ ] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定、脚本表注册改四张表、移除脚本侧管理员模式残留（已随 #19 完成）；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`（生成器侧待实施）；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
 - [ ] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景
 
