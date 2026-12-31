@@ -121,17 +121,18 @@
     const status = getStatus(card);
     const remaining = timerSrc ? timerSrc.textContent.trim() : "";
 
-    const waitingSlots = card.querySelectorAll(
-      SEL.waitingJoin,
-    );
-    const waitingCount = waitingSlots.length;
+    // 单卡事实只读一次：名称匹配与排除结论每轮只算一次，
+    // 本地块 / 角标 / Join applier 都消费同一份规则层结论
+    const matchedCrime = findMatchingCrimeName(crimeName);
+    const exclusion = isExcludedOC(card, matchedCrime);
+    const waitingCount = readJoinableSlots(card).length;
 
     // 更新状态
     o.statusEl.textContent = statusIcon(status);
     o.statusEl.style.backgroundColor = statusColor(status);
 
-    // 更新计时器区域
-    if (status === "recruiting") {
+    // 更新计时器区域（计时模式按六态状态表）
+    if (getStatusMeta(status).timer === "recruiting") {
       // 显示空位总天数，格式 dd:hh:mm:ss
       o.timerEl.textContent = formatRecruitingTimer(waitingCount);
     } else {
@@ -139,14 +140,13 @@
     }
     o.timerEl.style.backgroundColor = statusColor(status);
 
-    // 获取本地显示信息
-    const localInfo = getLocalDisplayInfo(
-      crimeName,
+    // 获取本地显示信息（规则层纯判定，名单排除优先于任何状态）
+    const localInfo = getLocalDisplayInfo({
+      exclusion,
       status,
       waitingCount,
       remaining,
-      card,
-    );
+    });
     o.localEl.textContent = localInfo.text;
     o.localEl.title = localInfo.title;
     o.localEl.style.backgroundColor = localInfo.bgColor;
