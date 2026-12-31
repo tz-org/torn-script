@@ -1216,6 +1216,44 @@ test('追认修复 a：planning 变化后 tick 刷新会重跑排班红字检查
   close();
 });
 
+test('tick 刷新：notOpening 容器每卡每轮只查一次（#18 查询级单读）', async () => {
+  const { document: doc, errors, close } = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} } },
+  });
+  assert.deepEqual(errors, []);
+
+  const card = [...doc.querySelectorAll('[data-oc-id]')].find(
+    (c) => crimeName(c) === BREAK_THE_BANK,
+  );
+  assert.ok(card, '快照应包含 Break the Bank 卡片');
+
+  // 实例级只读包装：仅计数 notOpening 容器查询，不改行为（harness 只读包装约定）
+  let notOpeningQueries = 0;
+  const countNotOpening =
+    (orig) =>
+    function (sel, ...rest) {
+      if (typeof sel === 'string' && sel.includes('notOpening')) {
+        notOpeningQueries++;
+      }
+      return orig.call(this, sel, ...rest);
+    };
+  card.querySelector = countNotOpening(card.querySelector);
+  card.querySelectorAll = countNotOpening(card.querySelectorAll);
+
+  // 触发一次 tick：变更倒计时文本 → timer observer 回调 → refreshCard
+  const timer = card.querySelector('.title___CHnYN, .title___b7wYN');
+  assert.ok(timer, '卡片应含倒计时元素');
+  timer.textContent = `${timer.textContent.trim()}X`;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(
+    notOpeningQueries,
+    1,
+    '一轮 tick 内应只查一次 notOpening 容器：槽位读取、排除判定与角标溢出样式共用同一份容器结论',
+  );
+  close();
+});
+
 test('全局监听基线：document.body 上仅注册列表出现监听，不创建额外控件', async () => {
   const bodyObservers = [];
   const { document: doc, close } = await loadOC({

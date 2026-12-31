@@ -590,23 +590,6 @@
   }
 
   // /**
-  //  * 判定 OC 是否被名单排除（DOM 适配：读槽位事实后委派 judgeExclusion）。
-  //  * @param {Element} card - 犯罪卡片元素（判定限制名单成员数时使用）
-  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
-  //  * @returns {string|null} 排除原因：EXCLUSION_REASON.SPECIAL、
-  //  *   EXCLUSION_REASON.RESTRICTION_NO_MEMBER、null（未排除）
-  //  */
-  function isExcludedOC(card, matchedCrime) {
-    const notOpening = card ? card.querySelector(SEL.notOpening) : null;
-    return judgeExclusion(matchedCrime, RUNTIME_DATA, {
-      hasNotOpening: notOpening !== null,
-      hasRealMember: notOpening
-        ? notOpening.querySelectorAll(SEL.validSlot).length > 0
-        : false,
-    });
-  }
-
-  // /**
   //  * 获取指定标准 OC 名和岗位的权重值
   //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
   //  * @param {string} jobName - 岗位名称

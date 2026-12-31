@@ -662,23 +662,6 @@
   }
 
   // /**
-  //  * 判定 OC 是否被名单排除（DOM 适配：读槽位事实后委派 judgeExclusion）。
-  //  * @param {Element} card - 犯罪卡片元素（判定限制名单成员数时使用）
-  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
-  //  * @returns {string|null} 排除原因：EXCLUSION_REASON.SPECIAL、
-  //  *   EXCLUSION_REASON.RESTRICTION_NO_MEMBER、null（未排除）
-  //  */
-  function isExcludedOC(card, matchedCrime) {
-    const notOpening = card ? card.querySelector(SEL.notOpening) : null;
-    return judgeExclusion(matchedCrime, RUNTIME_DATA, {
-      hasNotOpening: notOpening !== null,
-      hasRealMember: notOpening
-        ? notOpening.querySelectorAll(SEL.validSlot).length > 0
-        : false,
-    });
-  }
-
-  // /**
   //  * 获取指定标准 OC 名和岗位的权重值
   //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
   //  * @param {string} jobName - 岗位名称
@@ -832,24 +815,25 @@
 
   // ==================== 槽位读取原语 ====================
   // /**
-  //  * 读取卡片的全部槽位上下文——渲染层唯一的槽位 DOM 读取入口。
-  //  * 槽位 = notOpening 容器的直接子元素（岗位 wrapper）；可加入空位 = 带
-  //  * waitingJoin 类的槽位。Torn DOM 结构不变量（已在快照夹具验证：92 槽位
-  //  * 全部是 notOpening 直接子元素、53 个 waitingJoin 全部是槽位自身、每卡
-  //  * 恰好一个 notOpening 容器）：「全量槽位」（角标用）与「可加入槽位」
-  //  * （高亮/禁用/排序用）是同一份列表的两个视图，只由 joinable 显式字段
-  //  * 区分，不再各自隐式查询。Torn 改版（哈希 class 失效）时只需修这里
-  //  * 一处读取逻辑。
+  //  * 读取给定容器的槽位上下文——渲染层唯一的槽位 DOM 读取入口。
+  //  * notOpening 容器由调用方（readCardFacts）单次查询传入，本函数不再自行
+  //  * 查容器。槽位 = notOpening 容器的直接子元素（岗位 wrapper）；可加入
+  //  * 空位 = 带 waitingJoin 类的槽位。Torn DOM 结构不变量（已在快照夹具
+  //  * 验证：92 槽位全部是 notOpening 直接子元素、53 个 waitingJoin 全部是
+  //  * 槽位自身、每卡恰好一个 notOpening 容器）：「全量槽位」（角标用）与
+  //  * 「可加入槽位」（高亮/禁用/排序用）是同一份列表的两个视图，只由
+  //  * joinable 显式字段区分，不再各自隐式查询。Torn 改版（哈希 class
+  //  * 失效）时只需修 readCardFacts 的容器查询与这里一处读取逻辑。
   //  * 注：原实现角标只遍历第一个 notOpening 容器，其余三处全卡查询
   //  * waitingJoin；单容器不变量下两者重合，统一取全卡范围（否则多容器
   //  * 场景无法同时满足两侧原语义）。
-  //  * @param {Element} card - 犯罪卡片元素
+  //  * @param {NodeList|Array<Element>} containers - notOpening 容器集合（调用方单次查询所得）
   //  * @returns {Array<{slot: Element, joinBtn: Element|null, jobName: string|null, joinable: boolean}>}
   //  *   jobName 为槽位标题文本（元素缺失时为 null，空串原样保留）
   //  */
-  function readSlots(card) {
+  function readSlots(containers) {
     const slots = [];
-    for (const container of card.querySelectorAll(SEL.notOpening)) {
+    for (const container of containers) {
       for (const slot of container.children) {
         slots.push({
           slot,
@@ -923,13 +907,23 @@
     const remaining = timerSrc ? timerSrc.textContent.trim() : "";
     const status = getStatus(card);
 
-    // 名称匹配按轮次缓存（PROCESSING_ROUND.nameMatches）；
-    // 排除判定每卡每轮只算一次，覆盖层/角标/Join/排序共享
+    // 名称匹配按轮次缓存（PROCESSING_ROUND.nameMatches）
     const matchedCrime = findMatchingCrimeName(crimeName);
-    const exclusion = isExcludedOC(card, matchedCrime);
 
-    const slots = readSlots(card);
-    const notOpening = card.querySelector(SEL.notOpening);
+    // notOpening 容器每卡每轮只查一次：槽位读取、排除判定与角标溢出样式
+    // 共用同一份容器结论（#18 查询级单读）
+    const notOpeningContainers = card.querySelectorAll(SEL.notOpening);
+    const notOpening = notOpeningContainers[0] ?? null;
+    const slots = readSlots(notOpeningContainers);
+    // 排除判定每卡每轮只算一次，覆盖层/角标/Join/排序共享；
+    // 缺槽位容器时 judgeExclusion 保持不排除（沿用 1.6.12 行为）
+    const exclusion = judgeExclusion(matchedCrime, RUNTIME_DATA, {
+      hasNotOpening: notOpening !== null,
+      hasRealMember: notOpening
+        ? notOpening.querySelectorAll(SEL.validSlot).length > 0
+        : false,
+    });
+
     const joinableSlots = slots.filter((s) => s.joinable);
     const waitingCount = joinableSlots.length;
     const idleDays = getIdleDays(remaining, waitingCount);
