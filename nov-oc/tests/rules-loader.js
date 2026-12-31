@@ -59,22 +59,18 @@ function loadRules(overrides = {}) {
       RESTRICTION_OC_LIST: new Set(),
     },
     getPlayerCPR = () => null,
-    getIdleInfo = () => null,
     readSlots = () => [],
-    readJoinableSlots = () => [],
     getCurrentTab = () => 'recruiting',
   } = overrides;
 
   const factory = new Function(
     'RUNTIME_DATA',
     'getPlayerCPR',
-    'getIdleInfo',
     'readSlots',
-    'readJoinableSlots',
     'getCurrentTab',
     `${CONFIG_SRC}\n${RULES_SRC}\nreturn { ${RETURNED} };`,
   );
-  return factory(runtimeData, getPlayerCPR, getIdleInfo, readSlots, readJoinableSlots, getCurrentTab);
+  return factory(runtimeData, getPlayerCPR, readSlots, getCurrentTab);
 }
 
 module.exports = { loadRules };

@@ -19,7 +19,7 @@
       exclusion: facts.exclusion,
       status: facts.status,
       // 仅考虑可加入槽位（显式 joinable 过滤）；岗位 label 缺失的槽位不可判定，跳过；
-      // 无 CPR 区间定义记为 null（与 checkCPRRangeStatus 口径一致）
+      // 无 CPR 区间定义记为 null
       joinableCprStatuses: facts.joinableSlots
         .filter((s) => s.jobName !== null)
         .map((s) => (s.cpr ? s.cpr.status : null)),

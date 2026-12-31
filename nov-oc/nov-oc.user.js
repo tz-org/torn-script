@@ -723,18 +723,6 @@
   }
 
   // /**
-  //  * 检查玩家的 CPR 是否符合建议范围
-  //  * @param {Element} card - 犯罪卡片元素
-  //  * @param {string|null} matchedCrime - 已匹配的标准 OC 名
-  //  * @param {string} jobName - 岗位名称
-  //  * @returns {string|null} 'green'|'yellow'|'red' 或 null（无范围定义）
-  //  */
-  function checkCPRRangeStatus(card, matchedCrime, jobName) {
-    const cpr = classifyCPR(card, matchedCrime, jobName);
-    return cpr ? cpr.status : null;
-  }
-
-  // /**
   //  * 清除本脚本设置过的按钮 title：只处理带 data-oc-title 标记的按钮，
   //  * 不碰游戏或其他脚本设置的 title。
   //  * @param {Element} btn - Join 按钮元素
@@ -1920,7 +1908,7 @@
       exclusion: facts.exclusion,
       status: facts.status,
       // 仅考虑可加入槽位（显式 joinable 过滤）；岗位 label 缺失的槽位不可判定，跳过；
-      // 无 CPR 区间定义记为 null（与 checkCPRRangeStatus 口径一致）
+      // 无 CPR 区间定义记为 null
       joinableCprStatuses: facts.joinableSlots
         .filter((s) => s.jobName !== null)
         .map((s) => (s.cpr ? s.cpr.status : null)),
