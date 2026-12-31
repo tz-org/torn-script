@@ -948,6 +948,20 @@ test('CLI：--check 无变化退出 0 且不写文件', async () => {
   assertNoTempFiles(project.root);
 });
 
+test('CLI：--check 容忍 CRLF 工作区检出，不误报漂移', async () => {
+  const project = createProject();
+  const crlf = FRESH_ARTIFACT().replace(/\n/g, '\r\n');
+  fs.writeFileSync(project.dataPath, crlf, 'utf8');
+  const before = fs.readFileSync(project.dataPath);
+
+  const { code, stdout, stderr } = await runInProcess(project.root, ['--check'], () => clone(WEIGHTS));
+  assert.equal(code, 0, stderr);
+  assert.equal(stderr, '');
+  assert.ok(stdout.includes('检查通过'));
+  assert.deepEqual(fs.readFileSync(project.dataPath), before);
+  assertNoTempFiles(project.root);
+});
+
 test('CLI：--check 制品漂移退出非 0 且不修改已有文件', async () => {
   const project = createProject();
   const drifted = FRESH_ARTIFACT().replace('"Looter #1": 33.96650646', '"Looter #1": 33.96650647');

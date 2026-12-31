@@ -61,7 +61,7 @@ const DEFAULT_ROOT_DIR = path.resolve(SCRIPT_DIR, '..');
 
 const USAGE = [
   '用法：node tools/build-data.mjs [--check] [--allow-removals]',
-  '  --check            只拉取并校验，与已提交 data.json 做字节比对，不写任何文件',
+  '  --check            只拉取并校验，与已提交 data.json 比对内容（忽略换行符/BOM 差异），不写任何文件',
   '  --allow-removals   放宽“已有真实权重的 OC 从权重源消失即失败”的保护（默认关闭）',
   '',
 ].join('\n');
@@ -788,11 +788,13 @@ export async function runCli(argv, deps = {}) {
         stderr.write(`检查失败：缺少已提交的制品 ${targetPath}\n`);
         return 1;
       }
-      if (Buffer.compare(previousBytes, Buffer.from(artifact, 'utf8')) !== 0) {
+      // 工作区在 core.autocrlf=true 下会被检出为 CRLF，换行差异不算漂移；BOM 同理忽略。
+      const committedNormalized = stripBom(previousBytes.toString('utf8')).replace(/\r\n/g, '\n');
+      if (Buffer.compare(Buffer.from(committedNormalized, 'utf8'), Buffer.from(artifact, 'utf8')) !== 0) {
         stderr.write(`检查失败：生成的制品与已提交的 ${targetPath} 不一致（漂移）\n`);
         return 1;
       }
-      stdout.write(`检查通过：${targetPath} 与生成结果逐字节一致\n`);
+      stdout.write(`检查通过：${targetPath} 与生成结果一致（忽略换行符/BOM 差异）\n`);
       return 0;
     }
 

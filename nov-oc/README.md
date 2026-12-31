@@ -13,7 +13,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - `docs/STATE.md`：当前状态、P1–P6 执行清单与已知缺口。
 - `docs/1.7/`：1.7 历史需求文档（[文件1-功能需求文档](docs/1.7/文件1-功能需求文档.md)、[文件2-优化建议文档](docs/1.7/文件2-优化建议文档.md)、[文件3-后续工作计划文档](docs/1.7/文件3-后续工作计划文档.md)）及 `界面元素参考/` 下的两份页面存档。属历史资料，与现行决策冲突处以 `docs/adr/` 为准；`文件3` 中的 `file:///...1.6.5.user.js#L...` 链接指向旧版脚本的本地绝对路径，仅作历史留档。
 - `docs/agents/`：Agent 工作约定（issue 跟踪、分类标签、领域文档）。
-- `tests/`：离线回归测试（共 82 条：33 条 jsdom 回归测试 `tests/harness.js`、`tests/oc.test.js`、`tests/fixtures/oc-page.html`；49 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`）。生成器测试不联网。
+- `tests/`：离线回归测试（共 83 条：33 条 jsdom 回归测试 `tests/harness.js`、`tests/oc.test.js`、`tests/fixtures/oc-page.html`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`）。生成器测试不联网。
 - `package.json` / `package-lock.json`：仅测试期依赖（jsdom），提供 `npm ci` / `npm test`。
 
 数据管线（已存在）：
@@ -21,7 +21,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - `data/policy.json`：**人工策略**（`OC_NOT_DO`、`CPRRange`、`RESTRICTION_OC_LIST`、`MANAGER_CARE`），唯一手工数据源。
 - `data/torn-organizedcrimes.json`：**官方快照**（Torn 官方 `/faction/crimes` 原始响应，原样保存），**标准 OC 名** 与 **岗位 label** 的命名权威。
 - `tools/build-data.mjs`：**生成器**（Node ≥ 18、零运行时依赖）；把官方快照、权重源（TornProbability 公开 `GetRoleWeights`）与人工策略合并成确定性的 `data.json`，校验失败不写文件。
-- `tests/build-data.test.mjs`：生成器离线测试（49 条，`node --test`，零依赖、不联网）；权重夹具 `tests/fixtures/tp-role-weights.json` 为 2026-12-30 的 `GetRoleWeights` 响应快照。
+- `tests/build-data.test.mjs`：生成器离线测试（50 条，`node --test`，零依赖、不联网）；权重夹具 `tests/fixtures/tp-role-weights.json` 为 2026-12-30 的 `GetRoleWeights` 响应快照。
 
 ## 开发约定
 
@@ -36,14 +36,14 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 ```bash
 cd nov-oc
 npm ci                              # 安装测试期依赖（仅 jsdom）
-npm test                            # 运行全部测试（33 条 jsdom + 49 条生成器离线测试，共 82 条）
+npm test                            # 运行全部测试（33 条 jsdom + 50 条生成器离线测试，共 83 条）
 ```
 
 生成器命令：
 
 ```bash
 node tools/build-data.mjs                    # 拉取权重、校验并生成 data.json（写临时文件后原子替换）
-node tools/build-data.mjs --check            # 只取数校验并与已提交制品做字节比对，不写任何文件
+node tools/build-data.mjs --check            # 只取数校验并与已提交制品比对内容（忽略换行符/BOM 差异），不写任何文件
 node tools/build-data.mjs --allow-removals   # 显式放宽“已有真实权重的 OC 从权重源消失即失败”的保护
 ```
 
