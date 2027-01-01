@@ -83,13 +83,18 @@ function compareStrings(a, b) {
 
 /**
  * 复用共享校验模块校验官方快照，返回生成器需要的最小结构：
- *   [{ name, norm, slots: [{ id, label, normLabel }] }]，岗位按 position_info.id 升序。
+ *   [{ name, norm, slots: [{ id, slotNumber, label, normLabel }] }]。
+ * 共享归一化保留 Torn API 原始岗位顺序，生成器在此显式按槽位编号（slotNumber）升序排序，
+ * 保证数据制品输出稳定且与既有 data.json 逐字节一致。
  * 失败语义与共享模块 errors[0] 保持一致（失败即停）。
  */
 function parseSnapshot(snapshot) {
   const { errors, ocs } = validateSnapshot(snapshot);
   if (errors.length > 0) fail(errors[0].message);
-  return ocs;
+  return ocs.map((oc) => ({
+    ...oc,
+    slots: [...oc.slots].sort((a, b) => a.slotNumber - b.slotNumber),
+  }));
 }
 
 /**
@@ -281,7 +286,7 @@ export function buildData({
     }
   }
 
-  // 生成 INFLUENCE：OC 按名称字符串升序，岗位按官方 position_info.id 顺序。
+  // 生成 INFLUENCE：OC 按名称字符串升序，岗位按槽位编号（slotNumber）升序。
   const sortedOCs = [...ocs].sort((a, b) => compareStrings(a.name, b.name));
   const influence = {};
   const placeholders = [];

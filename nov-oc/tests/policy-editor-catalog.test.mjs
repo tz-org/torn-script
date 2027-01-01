@@ -24,11 +24,13 @@ function makeSnapshot(ocs) {
       difficulty: 'difficulty' in oc ? oc.difficulty : 1,
       spawn: oc.spawn === undefined ? { level: 1, name: 'λ' } : oc.spawn,
       prerequisite: oc.prerequisite ?? null,
-      slots: (oc.labels || []).map((label, index) => ({
-        name: label,
-        position_info: { id: `P${index + 1}`, label, number: 1 },
-        required_item: null,
-      })),
+      slots: (oc.slots ?? (oc.labels || []).map((label, index) => ({ id: `P${index + 1}`, label }))).map(
+        (slot) => ({
+          name: slot.label,
+          position_info: { id: slot.id, label: slot.label, number: 1 },
+          required_item: null,
+        }),
+      ),
     })),
   };
 }
@@ -176,6 +178,59 @@ test('countGroupMembers / allDifficulties：组头计数与难度排序', () => 
   const lambda = catalog.groups[0];
   assert.deepEqual(countGroupMembers(lambda, (name) => name === 'B'), { total: 2, selected: 1 });
   assert.deepEqual(allDifficulties(catalog), ['1', '2', '10']);
+});
+
+test('buildCatalog：乱序 OC、非连续槽位编号与乱序岗位的目录顺序遵循 API 原始顺序', () => {
+  const snapshot = makeSnapshot([
+    {
+      name: 'Zulu Crime',
+      spawn: { level: 1, name: 'λ' },
+      difficulty: 2,
+      slots: [
+        { id: 'P7', label: 'Gamma' },
+        { id: 'P2', label: 'Alpha' },
+        { id: 'P10', label: 'Epsilon' },
+      ],
+    },
+    {
+      name: 'Omega Crime',
+      spawn: { level: 1, name: 'λ' },
+      difficulty: 3,
+      slots: [
+        { id: 'P5', label: 'Beta' },
+        { id: 'P1', label: 'Delta' },
+      ],
+    },
+    { name: 'Alpha Crime', spawn: { level: 2, name: 'Σ' }, difficulty: 1, labels: ['Zeta'] },
+  ]);
+  const catalog = buildCatalog(snapshot, {});
+
+  // 组顺序与组内 OC 顺序均按官方 API 原始数组顺序（非字母序）
+  assert.deepEqual(allSpawnNames(catalog), ['λ', 'Σ']);
+  assert.deepEqual(
+    catalog.units.map((unit) => unit.root),
+    ['Zulu Crime', 'Omega Crime', 'Alpha Crime'],
+  );
+  assert.deepEqual(
+    catalog.groups[0].units.map((unit) => unit.root),
+    ['Zulu Crime', 'Omega Crime'],
+  );
+  // 岗位顺序保持 API 原始顺序，不按槽位编号重排
+  assert.deepEqual(
+    catalog.byName.get('Zulu Crime').slots.map((slot) => [slot.id, slot.label]),
+    [
+      ['P7', 'Gamma'],
+      ['P2', 'Alpha'],
+      ['P10', 'Epsilon'],
+    ],
+  );
+  assert.deepEqual(
+    catalog.byName.get('Omega Crime').slots.map((slot) => [slot.id, slot.label]),
+    [
+      ['P5', 'Beta'],
+      ['P1', 'Delta'],
+    ],
+  );
 });
 
 test('真实快照：36 个 OC、161 个岗位、5 个 spawn 分组且链条相邻归组', () => {

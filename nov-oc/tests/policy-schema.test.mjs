@@ -24,7 +24,7 @@ function makeSnapshot(ocs) {
   };
 }
 
-test('validateSnapshot：合法快照通过并提取归一化结构，岗位按 position id 排序', () => {
+test('validateSnapshot：合法快照通过并保留 API 原始岗位顺序与槽位编号', () => {
   const snapshot = makeSnapshot([
     {
       name: 'Order Test',
@@ -40,10 +40,43 @@ test('validateSnapshot：合法快照通过并提取归一化结构，岗位按 
   assert.equal(result.ocs.length, 1);
   assert.equal(result.ocs[0].name, 'Order Test');
   assert.equal(result.ocs[0].norm, 'ordertest');
+  // 保留 API 原始岗位数组顺序（P2 在 P1 前），同时保留槽位编号 slotNumber 供生成器显式排序
   assert.deepEqual(result.ocs[0].slots, [
-    { id: 'P1', label: 'Looter #1', normLabel: 'looter1' },
-    { id: 'P2', label: 'Muscle #2', normLabel: 'muscle2' },
+    { id: 'P2', slotNumber: 2, label: 'Muscle #2', normLabel: 'muscle2' },
+    { id: 'P1', slotNumber: 1, label: 'Looter #1', normLabel: 'looter1' },
   ]);
+});
+
+test('validateSnapshot：乱序 OC 与非连续槽位编号不因校验排序丢失 API 原序', () => {
+  const snapshot = makeSnapshot([
+    {
+      name: 'Zulu Crime',
+      slots: [
+        { id: 'P10', label: 'Watcher' },
+        { id: 'P3', label: 'Looter #1' },
+        { id: 'P7', label: 'Muscle #2' },
+      ],
+    },
+    { name: 'Alpha Crime', slots: [{ id: 'P5', label: 'Driver' }] },
+  ]);
+  const result = validateSnapshot(snapshot);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    result.ocs.map((oc) => oc.name),
+    ['Zulu Crime', 'Alpha Crime'],
+  );
+  assert.deepEqual(
+    result.ocs[0].slots.map((slot) => [slot.id, slot.slotNumber, slot.label]),
+    [
+      ['P10', 10, 'Watcher'],
+      ['P3', 3, 'Looter #1'],
+      ['P7', 7, 'Muscle #2'],
+    ],
+  );
+  assert.deepEqual(
+    result.ocs[1].slots.map((slot) => [slot.id, slot.slotNumber, slot.label]),
+    [['P5', 5, 'Driver']],
+  );
 });
 
 test('validateSnapshot：顶层/缺失/空数组/OC 不是对象或名称非法', () => {

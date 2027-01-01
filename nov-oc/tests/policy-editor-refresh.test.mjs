@@ -593,6 +593,44 @@ test('computeSnapshotDiff：difficulty / spawn / 前置变化与岗位改名、�
   assert.equal(diff.counts.unchanged, 2);
 });
 
+test('computeSnapshotDiff：仅岗位原始顺序变化（槽位编号不变、非连续编号）识别为岗位顺序变化并明确提示', () => {
+  const before = makeSnapshot([
+    makeOc('Alpha', { labels: ['Alpha', 'Beta', 'Gamma'] }),
+    makeOc('Beta', { labels: ['Delta'] }),
+  ]);
+  // 使用非连续槽位编号，且只交换 API 原始岗位数组顺序，每个岗位的 position_info 不变
+  const slots = [
+    { name: 'Alpha', position_info: { id: 'P10', label: 'Alpha', number: 1 }, required_item: null },
+    { name: 'Beta', position_info: { id: 'P2', label: 'Beta', number: 1 }, required_item: null },
+    { name: 'Gamma', position_info: { id: 'P7', label: 'Gamma', number: 1 }, required_item: null },
+  ];
+  before.organizedcrimes[0].slots = [slots[0], slots[1], slots[2]];
+  const after = structuredClone(before);
+  after.organizedcrimes[0].slots = [slots[2], slots[0], slots[1]];
+
+  const diff = computeSnapshotDiff(before, after);
+  assert.equal(diff.hasChanges, true);
+  assert.deepEqual(diff.added, []);
+  assert.deepEqual(diff.removed, []);
+  assert.equal(diff.changed.length, 1);
+  const item = diff.changed[0];
+  assert.equal(item.name, 'Alpha');
+  assert.equal(item.reorder, true);
+  assert.deepEqual(item.renamed, []);
+  assert.deepEqual(item.slotsAdded, []);
+  assert.deepEqual(item.slotsRemoved, []);
+  assert.equal(item.difficultyChange, null);
+  assert.equal(item.spawnChange, null);
+  assert.equal(item.prereqChange, null);
+  assert.equal(diff.unchangedCount, 1);
+  assert.equal(diff.order.changed, false);
+  assert.equal(diff.counts.changed, 1);
+  assert.equal(diff.counts.reorder, 1);
+  assert.equal(diff.counts.slotsAdded, 0);
+  assert.equal(diff.counts.slotsRemoved, 0);
+  assert.equal(snapshotDiffSummary(diff), '变更 OC 1 个（其中岗位顺序变化 1 个）');
+});
+
 test('computeSnapshotDiff：顶层 OC 顺序变化（可同时含新增/删除）也视为差异', () => {
   const before = makeSnapshot([
     makeOc('Alpha', { labels: ['Muscle'] }),

@@ -827,6 +827,44 @@ test('摘要：相对上次制品统计新增/删除/改名/岗位变化/权重�
 // 确定性
 // ---------------------------------------------------------------------------
 
+test('槽位编号：乱序且非连续槽位编号快照按编号数值升序产出（P2 < P7 < P10）', () => {
+  const snapshot = makeSnapshot([
+    {
+      name: 'Shuffled Crime',
+      slots: [
+        { id: 'P10', label: 'Gamma' },
+        { id: 'P2', label: 'Alpha' },
+        { id: 'P7', label: 'Beta' },
+      ],
+    },
+  ]);
+  const weights = { ShuffledCrime: { Gamma: 40, Alpha: 30, Beta: 30 } };
+  const { artifact } = buildSmall({ snapshot, weights });
+  const roles = JSON.parse(artifact).INFLUENCE['Shuffled Crime'];
+  assert.deepEqual(Object.keys(roles), ['Alpha', 'Beta', 'Gamma']);
+  assert.deepEqual(roles, { Alpha: 30, Beta: 30, Gamma: 40 });
+});
+
+test('逐字节不变：生成器按槽位编号升序产出，与已提交 data.json 逐字节一致（乱序快照仍不变）', () => {
+  const committedRaw = fs.readFileSync(COMMITTED_DATA_PATH, 'utf8');
+  const committed = committedRaw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const baselineArtifact = buildReal({ previousData: null }).artifact;
+  assert.equal(
+    Buffer.compare(Buffer.from(baselineArtifact, 'utf8'), Buffer.from(committed, 'utf8')),
+    0,
+  );
+  assert.ok(baselineArtifact.endsWith('\n'));
+  assert.ok(!baselineArtifact.includes('\r'));
+
+  // 打乱每个 OC 的 API 岗位原始顺序（槽位编号不变），生成器显式按 slotNumber 排序，产物仍逐字节一致
+  const shuffled = clone(SNAPSHOT);
+  for (const oc of shuffled.organizedcrimes) {
+    oc.slots = [...oc.slots].reverse();
+  }
+  const shuffledArtifact = buildReal({ snapshot: shuffled, previousData: null }).artifact;
+  assert.equal(shuffledArtifact, baselineArtifact);
+});
+
 test('确定性：相同输入两次生成逐字节一致，2 空格缩进、LF、末尾换行', () => {
   const first = buildReal({ previousData: null }).artifact;
   const second = buildReal({ previousData: null }).artifact;

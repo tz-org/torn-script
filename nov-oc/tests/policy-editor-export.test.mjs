@@ -34,11 +34,13 @@ function makeSnapshot(ocs) {
       difficulty: oc.difficulty ?? 1,
       spawn: oc.spawn ?? { level: 1, name: 'λ' },
       prerequisite: oc.prerequisite ?? null,
-      slots: oc.labels.map((label, index) => ({
-        name: label,
-        position_info: { id: `P${index + 1}`, label, number: 1 },
-        required_item: null,
-      })),
+      slots: (oc.slots ?? oc.labels.map((label, index) => ({ id: `P${index + 1}`, label }))).map(
+        (slot) => ({
+          name: slot.label,
+          position_info: { id: slot.id, label: slot.label, number: 1 },
+          required_item: null,
+        }),
+      ),
     })),
   };
 }
@@ -95,6 +97,51 @@ test('orderPolicyForExport：表顺序固定，已有条目保持加载顺序，
   // 不修改入参
   assert.deepEqual(Object.keys(current.CPRRange.Alpha), ['Muscle', 'Hacker', 'Driver']);
   assert.notEqual(ordered.CPRRange.Alpha.Muscle, current.CPRRange.Alpha.Muscle);
+});
+
+test('orderPolicyForExport：乱序 OC、非连续槽位编号与乱序岗位按 API 原始顺序追加', () => {
+  const shuffledSnapshot = makeSnapshot([
+    {
+      name: 'Zulu',
+      slots: [
+        { id: 'P7', label: 'Gamma' },
+        { id: 'P1', label: 'Alpha' },
+        { id: 'P10', label: 'Epsilon' },
+      ],
+    },
+    {
+      name: 'Alpha',
+      slots: [
+        { id: 'P5', label: 'Delta' },
+        { id: 'P2', label: 'Beta' },
+      ],
+    },
+  ]);
+  const baseline = { OC_NOT_DO: [], CPRRange: {}, RESTRICTION_OC_LIST: [] };
+  const current = {
+    OC_NOT_DO: ['Alpha', 'Zulu'],
+    CPRRange: {
+      Alpha: {
+        Beta: RANGE(65, 100, 0, 0),
+        Delta: RANGE(65, 100, 0, 0),
+      },
+      Zulu: {
+        Epsilon: RANGE(65, 100, 0, 0),
+        Alpha: RANGE(65, 100, 0, 0),
+        Gamma: RANGE(65, 100, 0, 0),
+      },
+    },
+    RESTRICTION_OC_LIST: ['Alpha', 'Zulu'],
+  };
+  const ordered = orderPolicyForExport(baseline, current, shuffledSnapshot);
+
+  // 新增 OC 按 API 原始顺序（Zulu 在 Alpha 前），不按字母序
+  assert.deepEqual(ordered.OC_NOT_DO, ['Zulu', 'Alpha']);
+  assert.deepEqual(Object.keys(ordered.CPRRange), ['Zulu', 'Alpha']);
+  // 新增岗位按 API 原始顺序（Gamma、Alpha、Epsilon），不按槽位编号 P1/P7/P10 重排
+  assert.deepEqual(Object.keys(ordered.CPRRange.Zulu), ['Gamma', 'Alpha', 'Epsilon']);
+  assert.deepEqual(Object.keys(ordered.CPRRange.Alpha), ['Delta', 'Beta']);
+  assert.deepEqual(ordered.RESTRICTION_OC_LIST, ['Zulu', 'Alpha']);
 });
 
 test('buildPendingFile：固定结构、exportedAt UTC、无快照时不带 snapshot、丢弃运行态字段', () => {
