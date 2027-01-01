@@ -9,7 +9,9 @@
 //
 // 约定：
 //   - validateSnapshot(snapshot) 校验官方快照，并返回归一化目录 `ocs`
-//     （[{ name, norm, slots: [{ id, label, normLabel }] }]，岗位按 position_info.id 升序）。
+//     （[{ name, norm, slots: [{ id, slotNumber, label, normLabel }] }]）。
+//     双顺序契约：OC 与岗位均保留 Torn API 原始数组顺序，不因排序丢失原序；
+//     slotNumber 是 position_info.id（P1…Pn）的数值编号，供生成器等消费点显式排序。
 //   - validatePolicy(policy, snapshotOrOcs) 校验人工策略；第二个参数可以是官方快照原始响应，
 //     也可以是 validateSnapshot() 返回的 `ocs`；返回归一化后的 `policy`（无错误时非 null）。
 
@@ -185,11 +187,12 @@ export function validateSnapshot(snapshot) {
         return;
       }
       seenLabels.add(normLabel);
-      slots.push({ id, label, normLabel });
+      const slotNumberValue = typeof id === 'string' && /^P\d+$/.test(id) ? slotNumber(id) : null;
+      slots.push({ id, slotNumber: slotNumberValue, label, normLabel });
     });
 
     if (slotsValid) {
-      slots.sort((a, b) => slotNumber(a.id) - slotNumber(b.id));
+      // 保持 Torn API 原始岗位数组顺序；需要按槽位编号排序的消费点自行基于 slotNumber 排序。
       ocs.push({ name, norm, slots });
     }
   });

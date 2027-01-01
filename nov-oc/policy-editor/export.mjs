@@ -5,7 +5,7 @@
 //   - 待提交文件结构：{ formatVersion: 1, exportedAt, policy, snapshot? }；
 //     snapshot 仅在快照已刷新并应用（state.snapshotRefreshed）时存在，内容为完整官方原始响应。
 //   - policy 只输出三张表，表顺序固定 OC_NOT_DO、CPRRange、RESTRICTION_OC_LIST；
-//     已有条目保持基线加载顺序，新增 OC/岗位按官方快照顺序追加；不含 key 或运行态临时字段。
+//     已有条目保持基线加载顺序，新增 OC/岗位按官方 API 原始顺序（非槽位编号排序）追加；不含 key 或运行态临时字段。
 //   - 序列化：2 空格缩进、LF 换行、末尾换行；文件名使用 UTC 时间戳。
 
 import { cloneDeep, computePolicyDiff } from './editor.mjs';
@@ -19,6 +19,7 @@ function officialOrders(snapshot) {
   const ocOrder = new Map();
   const slotOrderByOc = new Map();
   const validation = validateSnapshot(snapshot);
+  // validateSnapshot 保留 Torn API 原始 OC/岗位数组顺序；此处按原始顺序建立追加排名。
   validation.ocs.forEach((oc, index) => {
     ocOrder.set(oc.name, index);
     slotOrderByOc.set(oc.name, new Map(oc.slots.map((slot, slotIndex) => [slot.label, slotIndex])));

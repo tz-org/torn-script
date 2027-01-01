@@ -8,7 +8,8 @@
 //     （绿 65–100 / 黄 0–0）。
 //   - 区间输入允许暂存非法文本（空串/非数字），由共享校验模块 validatePolicy 给出结构性错误；
 //     语义问题（min>max、黄区上限高于绿区上限）只进入 warnings，不阻断。
-//   - 名单只能从当前官方快照的标准 OC 名切换；已有条目保持顺序，新增项按官方顺序追加。
+//   - 名单只能从当前官方快照的标准 OC 名切换；已有条目保持顺序，新增项按官方 API 原始顺序追加。
+//   - 官方岗位顺序按 API 原始数组顺序（共享归一化不按槽位编号重排）。
 
 import { LIST_TABLES, validatePolicy, validateSnapshot } from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';

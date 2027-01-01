@@ -7,6 +7,7 @@
 //   - Torn API key 只经调用方传入本模块，不在模块内保存；查询参数固定为 ?key=<encoded>&comment=nov-oc-policy-editor。
 //   - computeSnapshotDiff 只比较命名/结构相关字段：OC 增删、difficulty、spawn、前置、岗位改名/新增/移除/顺序、
 //     顶层 OC 顺序；描述等非结构字段变化不视为快照差异。
+//     岗位顺序按 Torn API 原始数组顺序比较（共享归一化保留原序），仅原始顺序变化也会识别为岗位顺序变化。
 //   - checkCandidateSnapshotReferences 返回候选快照下当前策略的失效引用清单（纯数据，供界面渲染）。
 
 import { checkPolicyReferences, cloneDeep } from './editor.mjs';
@@ -458,7 +459,13 @@ export function snapshotDiffSummary(diff) {
   if (!diff || !diff.hasChanges) return '无变化';
   const parts = [];
   if (diff.counts.added > 0) parts.push(`新增 OC ${diff.counts.added} 个`);
-  if (diff.counts.changed > 0) parts.push(`变更 OC ${diff.counts.changed} 个`);
+  if (diff.counts.changed > 0) {
+    parts.push(
+      diff.counts.reorder > 0
+        ? `变更 OC ${diff.counts.changed} 个（其中岗位顺序变化 ${diff.counts.reorder} 个）`
+        : `变更 OC ${diff.counts.changed} 个`,
+    );
+  }
   if (diff.counts.removed > 0) parts.push(`删除 OC ${diff.counts.removed} 个`);
   if (diff.order && diff.order.changed) parts.push('顶层 OC 顺序变化');
   return parts.join('、');

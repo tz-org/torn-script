@@ -1060,6 +1060,9 @@ function snapshotOverviewPillsHtml(diff) {
   if (diff.counts.removed > 0) {
     out.push(`<span class="vd-pill del">删除 OC ${diff.counts.removed}</span>`);
   }
+  if (diff.counts.reorder > 0) {
+    out.push(`<span class="vd-pill mod">岗位顺序变化 ${diff.counts.reorder} 个 OC</span>`);
+  }
   if (diff.order.changed) out.push('<span class="vd-pill mod">顶层 OC 顺序变化</span>');
   out.push(`<span class="vd-pill">未变化 OC ${diff.unchangedCount}</span>`);
   return out.join('');
