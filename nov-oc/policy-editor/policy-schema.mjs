@@ -434,6 +434,7 @@ function validateRangeField(range, where, path, errors) {
  *   structuralErrors: Array, referenceErrors: Array }}
  */
 export function validatePolicy(policy, snapshotOrOcs) {
+  const CPR = TABLE_NAMES.CPRRange;
   const errors = [];
   const warnings = [];
 
@@ -539,27 +540,27 @@ export function validatePolicy(policy, snapshotOrOcs) {
   }
 
   const normalizedCpr = {};
-  if (TABLE_NAMES.CPRRange in policy) {
-    const rawCpr = policy.CPRRange;
+  if (CPR in policy) {
+    const rawCpr = policy[CPR];
     if (!isPlainObject(rawCpr)) {
       errors.push(
         issue(
           'policy.cpr_not_object',
-          'policy.CPRRange',
-          '人工策略非法：CPRRange 必须是对象',
+          `policy.${CPR}`,
+          `人工策略非法：${CPR} 必须是对象`,
           rawCpr,
         ),
       );
     } else {
       for (const [ocName, rawRoles] of Object.entries(rawCpr)) {
-        const ocPath = `policy.CPRRange[${JSON.stringify(ocName)}]`;
+        const ocPath = `policy.${CPR}[${JSON.stringify(ocName)}]`;
         const oc = ocByName.get(ocName);
         if (!oc) {
           errors.push(
             issue(
               'policy.cpr_unknown_oc',
               ocPath,
-              `人工策略非法：CPRRange 引用未知 OC 名 "${ocName}"（不在官方快照中）`,
+              `人工策略非法：${CPR} 引用未知 OC 名 "${ocName}"（不在官方快照中）`,
               rawRoles,
             ),
           );
@@ -570,7 +571,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
             issue(
               'policy.cpr_roles_not_object',
               ocPath,
-              `人工策略非法：CPRRange["${ocName}"] 必须是对象`,
+              `人工策略非法：${CPR}["${ocName}"] 必须是对象`,
               rawRoles,
             ),
           );
@@ -586,7 +587,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
               issue(
                 'policy.cpr_unknown_slot',
                 itemPath,
-                `人工策略非法：CPRRange["${ocName}"] 引用未知岗位 label "${label}"（不在官方快照中）`,
+                `人工策略非法：${CPR}["${ocName}"] 引用未知岗位 label "${label}"（不在官方快照中）`,
                 item,
               ),
             );
@@ -598,7 +599,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
               issue(
                 'policy.cpr_range_not_object',
                 itemPath,
-                `人工策略非法：CPRRange["${ocName}"]["${label}"] 必须是对象`,
+                `人工策略非法：${CPR}["${ocName}"]["${label}"] 必须是对象`,
                 item,
               ),
             );
@@ -614,7 +615,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
               issue(
                 'policy.cpr_range_keys_invalid',
                 itemPath,
-                `人工策略非法：CPRRange["${ocName}"]["${label}"] 必须且仅包含 greenRange 与 yellowRange`,
+                `人工策略非法：${CPR}["${ocName}"]["${label}"] 必须且仅包含 greenRange 与 yellowRange`,
                 item,
               ),
             );
@@ -623,13 +624,13 @@ export function validatePolicy(policy, snapshotOrOcs) {
           }
           const green = validateRangeField(
             item.greenRange,
-            `CPRRange["${ocName}"]["${label}"].greenRange`,
+            `${CPR}["${ocName}"]["${label}"].greenRange`,
             `${itemPath}.greenRange`,
             errors,
           );
           const yellow = validateRangeField(
             item.yellowRange,
-            `CPRRange["${ocName}"]["${label}"].yellowRange`,
+            `${CPR}["${ocName}"]["${label}"].yellowRange`,
             `${itemPath}.yellowRange`,
             errors,
           );
@@ -639,7 +640,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
           }
           copiedRoles[label] = { greenRange: green, yellowRange: yellow };
 
-          const warnPrefix = `CPRRange["${ocName}"]["${label}"]：`;
+          const warnPrefix = `${CPR}["${ocName}"]["${label}"]：`;
           if (green[0] > green[1]) {
             warnings.push(
               issue(
@@ -678,7 +679,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
       ? Object.fromEntries(
           POLICY_TABLES.map((table) => [
             table,
-            table === TABLE_NAMES.CPRRange ? normalizedCpr : lists[table],
+            table === CPR ? normalizedCpr : lists[table],
           ]),
         )
       : null;

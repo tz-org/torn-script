@@ -10,7 +10,7 @@
 
 import { validatePolicy, validateSnapshot } from './policy-schema.mjs';
 import { extractWeights } from './weights.mjs';
-import { errorMessage } from './util.mjs';
+import { errorMessage, formatIssueValue } from './util.mjs';
 
 export const RAW_BASE = 'https://raw.githubusercontent.com/tz-org/torn-script/main/nov-oc/';
 
@@ -70,19 +70,8 @@ export async function loadWeights(options = {}) {
   }
 }
 
-function issueValueText(value) {
-  if (value === undefined) return '（缺失）';
-  try {
-    const text = JSON.stringify(value);
-    if (text !== undefined) return text;
-  } catch {
-    // 不可序列化的值回退为字符串
-  }
-  return String(value);
-}
-
 function formatPolicyIssueLine(item, kind) {
-  return `${kind}（${item.path}）：${item.message}（当前值：${issueValueText(item.value)}）`;
+  return `${kind}（${item.path}）：${item.message}（当前值：${formatIssueValue(item.value)}）`;
 }
 
 /**

@@ -49,6 +49,8 @@ import {
 import { formatSlotOption, formatWeight, formatWeightLabel, getWeight } from './weights.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
+const CPR_LABEL = TABLE_LABELS[TABLE_NAMES.CPRRange];
+
 const state = {
   phase: 'loading',
   error: null,
@@ -487,7 +489,7 @@ function renderDetail() {
     let noteHtml = '';
     if (!info) {
       noteHtml =
-        '<p class="hint" style="margin-top:0">该名称被人工策略引用，但不在当前官方快照中（归入未分类组）；未设置 CPR 区间且无法按官方岗位添加，请在策略中移除该引用。</p>';
+        `<p class="hint" style="margin-top:0">该名称被人工策略引用，但不在当前官方快照中（归入未分类组）；未设置 ${CPR_LABEL}且无法按官方岗位添加，请在策略中移除该引用。</p>`;
     }
     const slotTags = info
       ? `<div class="slot-tags">${info.slots.map((slot) => slotTagHtml(name, slot.label)).join('')}</div>`
@@ -495,10 +497,10 @@ function renderDetail() {
     const addButton = info
       ? `<button class="btn primary" type="button" data-action="add-oc-cpr" data-oc="${esc(
           name,
-        )}">添加 CPR 区间</button>`
+        )}">添加 ${CPR_LABEL}</button>`
       : '';
     const addHint = info
-      ? '<p class="tiny" style="margin-top:10px">点击「添加 CPR 区间」后按该 OC 的官方全部岗位预填「绿 65–100 / 黄 0–0」，之后逐岗位调整。</p>'
+      ? `<p class="tiny" style="margin-top:10px">点击「添加 ${CPR_LABEL}」后按该 OC 的官方全部岗位预填「绿 65–100 / 黄 0–0」，之后逐岗位调整。</p>`
       : '';
     return (
       head +
@@ -506,7 +508,7 @@ function renderDetail() {
       noteHtml +
       ocIssuesBlock +
       '<div class="empty-state">' +
-      '<h3>这个 OC 还没有 CPR 区间</h3>' +
+      `<h3>这个 OC 还没有 ${CPR_LABEL}</h3>` +
       '<p>未设置：没有区间定义时，脚本不会对该 OC 的任何岗位做 CPR 归类（不标绿 / 黄 / 红），也不显示方向提示；未设置的 OC 不会自动补全。</p>' +
       slotTags +
       addButton +
@@ -525,7 +527,7 @@ function renderDetail() {
   const addSlotRow = missing.length
     ? '<div class="add-slot-row">' +
       `<span class="muted">官方还有 ${missing.length} 个岗位未设置：</span>` +
-      `<select data-add-slot data-oc="${esc(name)}" aria-label="选择要添加 CPR 区间的官方岗位">` +
+      `<select data-add-slot data-oc="${esc(name)}" aria-label="选择要添加 ${CPR_LABEL}的官方岗位">` +
       missing
         .map(
           (slot) =>
@@ -540,7 +542,7 @@ function renderDetail() {
     : '';
   const orphanNote = info
     ? ''
-    : '<p class="hint" style="margin-top:0">该名称不在当前官方快照中；请移除该 OC 的 CPR 区间或修正引用。</p>';
+    : `<p class="hint" style="margin-top:0">该名称不在当前官方快照中；请移除该 OC 的 ${CPR_LABEL}或修正引用。</p>`;
 
   return (
     head +
@@ -1605,18 +1607,6 @@ async function retryWeights() {
   if (state.phase === 'ready' && state.editor) renderAll({ preserveScroll: true });
 }
 
-function formatIssueValue(value) {
-  if (value === undefined) return '（缺失）';
-  let text;
-  try {
-    const json = JSON.stringify(value);
-    text = json === undefined ? String(value) : json;
-  } catch {
-    text = String(value);
-  }
-  return text.length > 240 ? `${text.slice(0, 240)}…` : text;
-}
-
 function renderErrorIssueList(error) {
   const issues = error && Array.isArray(error.issues) ? error.issues : [];
   if (issues.length > 0) {
@@ -1630,7 +1620,7 @@ function renderErrorIssueList(error) {
             `<code class="err-path">${esc(item.path || '（未知位置）')}</code>` +
             `<span class="err-msg">${esc(item.message || '')}</span>` +
             (hasValue
-              ? `<span class="err-value">当前值：<code>${esc(formatIssueValue(item.value))}</code></span>`
+              ? `<span class="err-value">当前值：<code>${esc(formatIssueValue(item.value, 240))}</code></span>`
               : '') +
             '</li>'
           );
@@ -1754,7 +1744,7 @@ function handleAddOcCpr(ocName) {
   state.selectedOC = ocName;
   ensureGroupExpandedFor(ocName);
   renderAll({ preserveScroll: true });
-  showToast(`已为「${ocName}」添加 CPR 区间（按官方岗位预填 绿 65–100 / 黄 0–0）`);
+  showToast(`已为「${ocName}」添加 ${CPR_LABEL}（按官方岗位预填 绿 65–100 / 黄 0–0）`);
 }
 
 function handleRemoveOcCpr(ocName) {
@@ -1763,7 +1753,7 @@ function handleRemoveOcCpr(ocName) {
   state.editor = next;
   rebuildCatalog();
   renderAll({ preserveScroll: true });
-  showToast(`已移除「${ocName}」的整个 CPR 区间`);
+  showToast(`已移除「${ocName}」的整个 ${CPR_LABEL}`);
 }
 
 function handleRemoveSlot(ocName, label) {
