@@ -1,0 +1,502 @@
+// 共享校验模块（policy-editor/policy-schema.mjs）离线单测。
+// 只通过公开接口断言结构校验的错误/警告分类，不依赖内部实现。
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  POLICY_TABLES,
+  validatePolicy,
+  validateSnapshot,
+} from '../policy-editor/policy-schema.mjs';
+
+function makeSnapshot(ocs) {
+  return {
+    organizedcrimes: ocs.map((oc) => ({
+      name: oc.name,
+      slots: (oc.slots ?? oc.labels.map((label, index) => ({ id: `P${index + 1}`, label }))).map(
+        (slot) => ({
+          name: slot.label,
+          position_info: { id: slot.id, label: slot.label, number: 1 },
+          required_item: null,
+        }),
+      ),
+    })),
+  };
+}
+
+test('validateSnapshot：合法快照通过并提取归一化结构，岗位按 position id 排序', () => {
+  const snapshot = makeSnapshot([
+    {
+      name: 'Order Test',
+      slots: [
+        { id: 'P2', label: 'Muscle #2' },
+        { id: 'P1', label: 'Looter #1' },
+      ],
+    },
+  ]);
+  const result = validateSnapshot(snapshot);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.ocs.length, 1);
+  assert.equal(result.ocs[0].name, 'Order Test');
+  assert.equal(result.ocs[0].norm, 'ordertest');
+  assert.deepEqual(result.ocs[0].slots, [
+    { id: 'P1', label: 'Looter #1', normLabel: 'looter1' },
+    { id: 'P2', label: 'Muscle #2', normLabel: 'muscle2' },
+  ]);
+});
+
+test('validateSnapshot：顶层/缺失/空数组/OC 不是对象或名称非法', () => {
+  const cases = [
+    [null, 'snapshot.not_object', /顶层不是对象/],
+    [[], 'snapshot.not_object', /顶层不是对象/],
+    [{}, 'snapshot.organizedcrimes_missing', /缺少 organizedcrimes/],
+    [{ organizedcrimes: {} }, 'snapshot.organizedcrimes_missing', /缺少 organizedcrimes/],
+    [{ organizedcrimes: [] }, 'snapshot.organizedcrimes_empty', /organizedcrimes 为空/],
+    [{ organizedcrimes: [null] }, 'snapshot.oc_not_object', /organizedcrimes\[0\] 不是对象/],
+    [
+      { organizedcrimes: [{ slots: [] }] },
+      'snapshot.oc_name_missing',
+      /organizedcrimes\[0\] 缺少有效 name/,
+    ],
+    [
+      { organizedcrimes: [{ name: '   ', slots: [] }] },
+      'snapshot.oc_name_missing',
+      /organizedcrimes\[0\] 缺少有效 name/,
+    ],
+    [
+      { organizedcrimes: [{ name: '!!!', slots: [] }] },
+      'snapshot.oc_name_empty',
+      /OC 名称 "!!!" 归一化后为空/,
+    ],
+  ];
+  for (const [snapshot, code, pattern] of cases) {
+    const { errors } = validateSnapshot(snapshot);
+    assert.ok(errors.length > 0);
+    assert.equal(errors[0].code, code);
+    assert.equal(typeof errors[0].path, 'string');
+    assert.match(errors[0].message, pattern);
+  }
+});
+
+test('validateSnapshot：OC 名称归一化后重复失败（精确大小写不同也算）', () => {
+  const snapshot = makeSnapshot([
+    { name: 'Cash Me if You Can', labels: ['Alpha'] },
+    { name: 'CashMeIfYouCan', labels: ['Beta'] },
+  ]);
+  const { errors } = validateSnapshot(snapshot);
+  assert.equal(errors[0].code, 'snapshot.oc_name_duplicate');
+  assert.match(errors[0].message, /OC 名称重复/);
+  assert.match(errors[0].message, /Cash Me if You Can/);
+  assert.equal(errors[0].path, 'snapshot.organizedcrimes[1].name');
+});
+
+test('validateSnapshot：slots 缺失或为空、岗位缺 position_info 失败', () => {
+  assert.equal(
+    validateSnapshot({ organizedcrimes: [{ name: 'No Slots' }] }).errors[0].code,
+    'snapshot.slots_missing',
+  );
+  assert.match(
+    validateSnapshot({ organizedcrimes: [{ name: 'No Slots' }] }).errors[0].message,
+    /缺少 slots 或 slots 为空/,
+  );
+  assert.equal(
+    validateSnapshot({ organizedcrimes: [{ name: 'Empty Slots', slots: [] }] }).errors[0].code,
+    'snapshot.slots_missing',
+  );
+  assert.equal(
+    validateSnapshot({ organizedcrimes: [{ name: 'Bad Slots', slots: {} }] }).errors[0].code,
+    'snapshot.slots_missing',
+  );
+
+  const missingPosition = { organizedcrimes: [{ name: 'Bad Crime', slots: [{ name: 'Alpha' }] }] };
+  const result = validateSnapshot(missingPosition);
+  assert.equal(result.errors[0].code, 'snapshot.slot_position_info_missing');
+  assert.match(result.errors[0].message, /缺少 position_info/);
+  assert.equal(result.errors[0].path, 'snapshot.organizedcrimes[0].slots[0]');
+
+  const nullPosition = {
+    organizedcrimes: [{ name: 'Bad Crime', slots: [{ position_info: null }] }],
+  };
+  assert.equal(
+    validateSnapshot(nullPosition).errors[0].code,
+    'snapshot.slot_position_info_missing',
+  );
+});
+
+test('validateSnapshot：position_info.id 格式非法、缺失或同 OC 内重复失败', () => {
+  const withSlot = (slot) => ({ organizedcrimes: [{ name: 'Bad Crime', slots: [slot] }] });
+  assert.equal(
+    validateSnapshot(withSlot({ position_info: { id: 'X1', label: 'Alpha' } })).errors[0].code,
+    'snapshot.slot_id_invalid',
+  );
+  assert.match(
+    validateSnapshot(withSlot({ position_info: { id: 'X1', label: 'Alpha' } })).errors[0].message,
+    /position_info.id 非法/,
+  );
+  assert.equal(
+    validateSnapshot(withSlot({ position_info: { label: 'Alpha' } })).errors[0].code,
+    'snapshot.slot_id_invalid',
+  );
+  assert.equal(
+    validateSnapshot(
+      withSlot({ position_info: { id: 1, label: 'Alpha' } }),
+    ).errors[0].code,
+    'snapshot.slot_id_invalid',
+  );
+
+  const idDup = makeSnapshot([
+    {
+      name: 'Dup Crime',
+      slots: [
+        { id: 'P1', label: 'Alpha' },
+        { id: 'P1', label: 'Beta' },
+      ],
+    },
+  ]);
+  const result = validateSnapshot(idDup);
+  assert.equal(result.errors[0].code, 'snapshot.slot_id_duplicate');
+  assert.match(result.errors[0].message, /position_info.id "P1" 在同一 OC 内重复/);
+});
+
+test('validateSnapshot：position_info.label 缺失/空白/归一化重复失败', () => {
+  const withSlot = (label) => ({
+    organizedcrimes: [{ name: 'Bad Crime', slots: [{ position_info: { id: 'P1', label } }] }],
+  });
+  for (const bad of [undefined, '', '   ', 1, null]) {
+    const result = validateSnapshot(withSlot(bad));
+    assert.ok(result.errors.length > 0);
+    assert.equal(result.errors[0].code, 'snapshot.slot_label_missing');
+    assert.match(result.errors[0].message, /缺少 position_info.label/);
+  }
+
+  const exactDup = makeSnapshot([
+    {
+      name: 'Dup Crime',
+      slots: [
+        { id: 'P1', label: 'Alpha' },
+        { id: 'P2', label: 'Alpha' },
+      ],
+    },
+  ]);
+  const exact = validateSnapshot(exactDup);
+  assert.equal(exact.errors[0].code, 'snapshot.slot_label_duplicate');
+  assert.match(exact.errors[0].message, /label 重复/);
+
+  const normDup = makeSnapshot([
+    {
+      name: 'Dup Crime',
+      slots: [
+        { id: 'P1', label: 'Looter #1' },
+        { id: 'P2', label: 'Looter1' },
+      ],
+    },
+  ]);
+  const normalized = validateSnapshot(normDup);
+  assert.equal(normalized.errors.length, 1);
+  assert.equal(normalized.errors[0].code, 'snapshot.slot_label_duplicate');
+  assert.equal(normalized.errors[0].path, 'snapshot.organizedcrimes[0].slots[1].position_info.label');
+});
+
+// ---------------------------------------------------------------------------
+// 策略校验
+// ---------------------------------------------------------------------------
+
+function makePolicy(overrides = {}) {
+  return {
+    OC_NOT_DO: [],
+    CPRRange: {},
+    RESTRICTION_OC_LIST: [],
+    ...overrides,
+  };
+}
+
+const POLICY_SNAPSHOT = makeSnapshot([
+  { name: 'Manifest Cruelty', labels: ['Looter'] },
+  { name: 'Caught in the Crossfire', labels: ['Assassin #1'] },
+  { name: 'Break the Bank', labels: ['Robber', 'Muscle #1'] },
+]);
+
+function validateAgainstPolicySnapshot(policy) {
+  return validatePolicy(policy, POLICY_SNAPSHOT);
+}
+
+test('validatePolicy：合法三表通过，返回归一化副本且不共享引用', () => {
+  const policy = makePolicy({
+    OC_NOT_DO: ['Manifest Cruelty'],
+    CPRRange: {
+      'Break the Bank': {
+        Robber: { greenRange: [67, 100], yellowRange: [65, 67] },
+      },
+    },
+    RESTRICTION_OC_LIST: ['Caught in the Crossfire'],
+  });
+
+  const result = validateAgainstPolicySnapshot(policy);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(Object.keys(result.policy), POLICY_TABLES);
+  assert.deepEqual(result.policy, policy);
+  assert.notEqual(result.policy.OC_NOT_DO, policy.OC_NOT_DO);
+  assert.notEqual(result.policy.CPRRange, policy.CPRRange);
+  assert.notEqual(result.policy.CPRRange['Break the Bank'].Robber.greenRange, policy.CPRRange['Break the Bank'].Robber.greenRange);
+
+  // 也接受 validateSnapshot() 返回的归一化目录
+  const snapshotResult = validateSnapshot(POLICY_SNAPSHOT);
+  const resultFromOcs = validatePolicy(policy, snapshotResult.ocs);
+  assert.deepEqual(resultFromOcs.errors, []);
+  assert.deepEqual(resultFromOcs.policy, policy);
+});
+
+test('validatePolicy：顶层非对象、缺表、多表（含已移除的 MANAGER_CARE）失败', () => {
+  for (const bad of [null, undefined, [], 'policy', 1]) {
+    const result = validateAgainstPolicySnapshot(bad);
+    assert.equal(result.errors[0].code, 'policy.not_object');
+    assert.match(result.errors[0].message, /顶层不是对象/);
+    assert.equal(result.policy, null);
+  }
+
+  const missing = makePolicy();
+  delete missing.RESTRICTION_OC_LIST;
+  const missingResult = validateAgainstPolicySnapshot(missing);
+  assert.equal(missingResult.errors[0].code, 'policy.tables_invalid');
+  assert.match(missingResult.errors[0].message, /缺少 RESTRICTION_OC_LIST/);
+  assert.equal(missingResult.policy, null);
+
+  for (const extraKey of ['updatedAt', 'MANAGER_CARE']) {
+    const extra = { ...makePolicy(), [extraKey]: [] };
+    const result = validateAgainstPolicySnapshot(extra);
+    assert.equal(result.errors[0].code, 'policy.tables_invalid');
+    assert.match(result.errors[0].message, new RegExp(`多出 ${extraKey}`));
+  }
+
+  const both = { CPRRange: {} };
+  assert.match(
+    validateAgainstPolicySnapshot(both).errors[0].message,
+    /缺少 OC_NOT_DO、RESTRICTION_OC_LIST/,
+  );
+});
+
+test('validatePolicy：两张名单必须是不重复的字符串数组且名字精确存在于官方快照', () => {
+  const badType = validateAgainstPolicySnapshot({ ...makePolicy(), OC_NOT_DO: 'Manifest Cruelty' });
+  assert.equal(badType.errors[0].code, 'policy.list_not_array');
+  assert.match(badType.errors[0].message, /OC_NOT_DO 必须是字符串数组/);
+
+  const badNull = validateAgainstPolicySnapshot({ ...makePolicy(), RESTRICTION_OC_LIST: null });
+  assert.equal(badNull.errors[0].code, 'policy.list_not_array');
+  assert.match(badNull.errors[0].message, /RESTRICTION_OC_LIST 必须是字符串数组/);
+
+  const nonString = validateAgainstPolicySnapshot({ ...makePolicy(), RESTRICTION_OC_LIST: ['Break the Bank', 1] });
+  assert.equal(nonString.errors[0].code, 'policy.list_item_not_string');
+  assert.match(nonString.errors[0].message, /RESTRICTION_OC_LIST 含非字符串元素/);
+  assert.equal(nonString.errors[0].path, 'policy.RESTRICTION_OC_LIST[1]');
+
+  const unknown = validateAgainstPolicySnapshot({ ...makePolicy(), OC_NOT_DO: ['No Such Crime'] });
+  assert.equal(unknown.errors[0].code, 'policy.unknown_oc');
+  assert.match(unknown.errors[0].message, /OC_NOT_DO 引用未知 OC 名 "No Such Crime"/);
+
+  const caseMismatch = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    RESTRICTION_OC_LIST: ['break the bank'],
+  });
+  assert.equal(caseMismatch.errors[0].code, 'policy.unknown_oc');
+  assert.match(caseMismatch.errors[0].message, /引用未知 OC 名 "break the bank"/);
+
+  const duplicate = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    RESTRICTION_OC_LIST: ['Break the Bank', 'Break the Bank'],
+  });
+  assert.equal(duplicate.errors[0].code, 'policy.duplicate_oc');
+  assert.match(duplicate.errors[0].message, /RESTRICTION_OC_LIST 含重复 OC 名 "Break the Bank"/);
+  assert.equal(duplicate.errors[0].path, 'policy.RESTRICTION_OC_LIST[1]');
+});
+
+test('validatePolicy：CPRRange 顶层/OC/岗位引用与结构错误', () => {
+  const notObject = validateAgainstPolicySnapshot({ ...makePolicy(), CPRRange: [] });
+  assert.equal(notObject.errors[0].code, 'policy.cpr_not_object');
+  assert.match(notObject.errors[0].message, /CPRRange 必须是对象/);
+
+  const unknownOc = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: { 'No Such Crime': {} },
+  });
+  assert.equal(unknownOc.errors[0].code, 'policy.cpr_unknown_oc');
+  assert.match(unknownOc.errors[0].message, /CPRRange 引用未知 OC 名 "No Such Crime"/);
+  assert.equal(unknownOc.errors[0].path, 'policy.CPRRange["No Such Crime"]');
+
+  const rolesNotObject = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: { 'Break the Bank': [] },
+  });
+  assert.equal(rolesNotObject.errors[0].code, 'policy.cpr_roles_not_object');
+  assert.match(rolesNotObject.errors[0].message, /CPRRange\["Break the Bank"\] 必须是对象/);
+
+  const unknownLabel = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: {
+      'Break the Bank': {
+        Ghost: { greenRange: [0, 100], yellowRange: [0, 0] },
+      },
+    },
+  });
+  assert.equal(unknownLabel.errors[0].code, 'policy.cpr_unknown_slot');
+  assert.match(unknownLabel.errors[0].message, /CPRRange\["Break the Bank"\] 引用未知岗位 label "Ghost"/);
+
+  const oldSpelling = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: {
+      'Break the Bank': {
+        Assassion: { greenRange: [0, 100], yellowRange: [0, 0] },
+      },
+    },
+  });
+  assert.equal(oldSpelling.errors[0].code, 'policy.cpr_unknown_slot');
+
+  const itemNotObject = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: { 'Break the Bank': { Robber: null } },
+  });
+  assert.equal(itemNotObject.errors[0].code, 'policy.cpr_range_not_object');
+  assert.match(itemNotObject.errors[0].message, /CPRRange\["Break the Bank"\]\["Robber"\] 必须是对象/);
+
+  const missingKey = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: { 'Break the Bank': { Robber: { yellowRange: [65, 67] } } },
+  });
+  assert.equal(missingKey.errors[0].code, 'policy.cpr_range_keys_invalid');
+  assert.match(missingKey.errors[0].message, /必须且仅包含 greenRange 与 yellowRange/);
+
+  const extraKey = validateAgainstPolicySnapshot({
+    ...makePolicy(),
+    CPRRange: {
+      'Break the Bank': { Robber: { greenRange: [67, 100], yellowRange: [65, 67], extra: 1 } },
+    },
+  });
+  assert.equal(extraKey.errors[0].code, 'policy.cpr_range_keys_invalid');
+});
+
+test('validatePolicy：CPR 区间必须是两个 0–100 有限数字，边界值合法', () => {
+  const withRange = (range) => ({
+    ...makePolicy(),
+    CPRRange: { 'Break the Bank': { Robber: range } },
+  });
+
+  for (const badRange of ['67-100', null, [67], [67, 100, 101], 67]) {
+    const result = validateAgainstPolicySnapshot(
+      withRange({ greenRange: badRange, yellowRange: [0, 0] }),
+    );
+    assert.equal(result.errors[0].code, 'policy.cpr_range_not_pair', JSON.stringify(badRange));
+    assert.match(result.errors[0].message, /greenRange 必须是两个数值的数组/);
+  }
+
+  for (const badValue of ['67', null, true, Infinity, -Infinity, NaN]) {
+    const result = validateAgainstPolicySnapshot(
+      withRange({ greenRange: [67, badValue], yellowRange: [0, 0] }),
+    );
+    assert.equal(result.errors[0].code, 'policy.cpr_range_not_number');
+    assert.match(result.errors[0].message, /greenRange 含非有限数字/);
+  }
+
+  for (const [field, range, bad] of [
+    ['greenRange', [67, 101], 101],
+    ['yellowRange', [-1, 67], -1],
+  ]) {
+    const result = validateAgainstPolicySnapshot(
+      withRange({
+        greenRange: field === 'greenRange' ? range : [67, 100],
+        yellowRange: field === 'yellowRange' ? range : [65, 67],
+      }),
+    );
+    assert.equal(result.errors[0].code, 'policy.cpr_range_out_of_bounds');
+    assert.match(result.errors[0].message, new RegExp(`${field} 的数值 ${bad} 不在 \\[0, 100\\] 内`));
+  }
+
+  const boundaries = validateAgainstPolicySnapshot(
+    withRange({ greenRange: [0, 100], yellowRange: [0, 100] }),
+  );
+  assert.deepEqual(boundaries.errors, []);
+});
+
+test('validatePolicy：语义警告只提示不阻断（绿倒置、黄倒置、黄上限高于绿上限）', () => {
+  const warn = (greenRange, yellowRange) =>
+    validateAgainstPolicySnapshot({
+      ...makePolicy(),
+      CPRRange: { 'Break the Bank': { Robber: { greenRange, yellowRange } } },
+    });
+
+  const greenInverted = warn([80, 20], [0, 0]);
+  assert.deepEqual(greenInverted.errors, []);
+  assert.equal(greenInverted.warnings.length, 1);
+  assert.equal(greenInverted.warnings[0].code, 'policy.green_range_inverted');
+  assert.match(greenInverted.warnings[0].message, /绿区下限大于上限/);
+  assert.notEqual(greenInverted.policy, null);
+  assert.deepEqual(greenInverted.policy.CPRRange['Break the Bank'].Robber.greenRange, [80, 20]);
+
+  const yellowInverted = warn([65, 100], [80, 40]);
+  assert.deepEqual(yellowInverted.errors, []);
+  assert.equal(yellowInverted.warnings.length, 1);
+  assert.equal(yellowInverted.warnings[0].code, 'policy.yellow_range_inverted');
+  assert.match(yellowInverted.warnings[0].message, /黄区下限大于上限/);
+
+  const yellowAboveGreen = warn([65, 80], [60, 90]);
+  assert.deepEqual(yellowAboveGreen.errors, []);
+  assert.equal(yellowAboveGreen.warnings.length, 1);
+  assert.equal(yellowAboveGreen.warnings[0].code, 'policy.yellow_above_green');
+  assert.match(yellowAboveGreen.warnings[0].message, /黄区上限高于绿区上限/);
+
+  const combined = warn([90, 70], [80, 95]);
+  assert.deepEqual(combined.errors, []);
+  assert.deepEqual(
+    combined.warnings.map((warning) => warning.code).sort(),
+    ['policy.green_range_inverted', 'policy.yellow_above_green'],
+  );
+
+  const ok = warn([0, 100], [0, 0]);
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.warnings, []);
+});
+
+test('validatePolicy：官方快照结构非法时只返回快照错误，不级联未知引用错误', () => {
+  const badSnapshot = {
+    organizedcrimes: [
+      {
+        name: 'Break the Bank',
+        slots: [{ position_info: { id: 'P1', label: '' } }],
+      },
+    ],
+  };
+  const policy = makePolicy({
+    OC_NOT_DO: ['Break the Bank'],
+    CPRRange: { 'Break the Bank': { Robber: { greenRange: [0, 100], yellowRange: [0, 0] } } },
+    RESTRICTION_OC_LIST: [],
+  });
+  const result = validatePolicy(policy, badSnapshot);
+  assert.equal(result.policy, null);
+  assert.ok(result.errors.length > 0);
+  assert.ok(result.errors.every((error) => error.code.startsWith('snapshot.')));
+  assert.ok(!result.errors.some((error) => error.code.startsWith('policy.cpr_unknown')));
+});
+
+test('validatePolicy：一次收集多处错误，且首错与生成器既有顺序一致', () => {
+  const policy = {
+    OC_NOT_DO: ['No Such Crime', 'No Such Crime', 3],
+    CPRRange: {
+      'No Such Crime': {},
+      'Break the Bank': {
+        Ghost: { greenRange: [0, 100], yellowRange: [0, 0] },
+        Robber: { greenRange: [67], yellowRange: [65, 67] },
+      },
+    },
+    RESTRICTION_OC_LIST: ['Break the Bank', 'Break the Bank'],
+  };
+  const result = validateAgainstPolicySnapshot(policy);
+  assert.ok(result.errors.length >= 6);
+  // 顶层无误后，名单错误先于 CPRRange 错误
+  assert.equal(result.errors[0].code, 'policy.unknown_oc');
+  assert.ok(result.errors.some((error) => error.code === 'policy.duplicate_oc'));
+  assert.ok(result.errors.some((error) => error.code === 'policy.list_item_not_string'));
+  assert.ok(result.errors.some((error) => error.code === 'policy.cpr_unknown_oc'));
+  assert.ok(result.errors.some((error) => error.code === 'policy.cpr_unknown_slot'));
+  assert.ok(result.errors.some((error) => error.code === 'policy.cpr_range_not_pair'));
+  assert.equal(result.policy, null);
+});

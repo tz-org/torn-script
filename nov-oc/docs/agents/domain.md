@@ -25,12 +25,14 @@
 │   │   │   ├── 0001-data-upstream-and-authority.md
 │   │   │   ├── 0002-policy-and-generated-data-split.md
 │   │   │   ├── 0003-unified-rules-and-modular-source.md
-│   │   │   └── 0004-remove-manager-mode.md
+│   │   │   ├── 0004-remove-manager-mode.md
+│   │   │   └── 0005-policy-editor-static-pages.md
 │   │   └── agents/
 │   │       ├── issue-tracker.md
 │   │       ├── triage-labels.md
 │   │       └── domain.md
 │   ├── data.json
+│   ├── policy-editor/               ← 策略编辑器与共享结构校验模块
 │   ├── src/                         ← 用户脚本分层源码（由构建拼回单文件）
 │   ├── tools/                       ← 用户脚本构建器与数据生成器
 │   ├── tests/                       ← 离线回归测试
