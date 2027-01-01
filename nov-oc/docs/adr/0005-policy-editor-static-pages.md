@@ -2,7 +2,7 @@
 
 `data/policy.json` 只能手改 JSON，编辑 `CPRRange` 时要对着 36 个 OC 的岗位 label 逐字输入，非开发背景的 OC 管理员难以维护且易写错。经 grilling 定下方案：在 `nov-oc/policy-editor/` 提供一个零构建的静态网页，由 GitHub Actions 部署到 GitHub Pages（`https://tz-org.github.io/torn-script/`，仓库 Pages Source 已设为 GitHub Actions）。页面不携带任何 GitHub 凭据、不直接写仓库，只做三件事：只读加载 `main` 上现有的人工策略与官方快照并可视化编辑（三张表全覆盖；`OC_NOT_DO`、`RESTRICTION_OC_LIST` 只能从标准 OC 名里选；`CPRRange` 列出全部 36 个 OC，未设置的标「未设置」不自动补全，增删必须显式操作）；按需在页面里填自己的 Torn API key（公开访问 key 即可、无需 Faction 权限；只存标签页内存、不落盘）直连 Torn 官方 `GET /v2/torn/organizedcrimes` 拉最新官方快照，先给出差异并确认后应用，若新快照使策略引用的 OC 或岗位失效则阻止导出；导出「待提交文件」。
 
-结构校验与生成器共用同一份零依赖模块（放在 `nov-oc/policy-editor/policy-schema.mjs`，由 `tools/build-data.mjs` 反向引用），`min > max` 之类语义问题只提示不阻断。提交不经过网页：管理员把导出的「待提交文件」交给维护者，维护者（或 agent）应用后在本机运行 `node tools/build-data.mjs` 生成 `data.json`，每次新建临时分支 `policy-update-<时间戳>`，只提交有变化的 JSON（`data/policy.json`、需要时含 `data/torn-organizedcrimes.json`、`data.json`），向 `main` 开 PR，人工核对后合并；不设常驻分支。合并前把关由 CI 承担：`npm test` 增加离线一致性测试（校验真实 `policy.json`、官方快照、`data.json` 自洽及编辑器纯逻辑），PR 上另保留只读的在线校验 `node tools/build-data.mjs --check`（不写仓库、不需要 secret）。不设机器人回写工作流，不配置任何仓库 secret。
+结构校验与生成器共用同一份零依赖模块（放在 `nov-oc/policy-editor/policy-schema.mjs`，由 `tools/build-data.mjs` 反向引用），`min > max` 之类语义问题只提示不阻断。提交不经过网页：管理员把导出的「待提交文件」交给维护者，维护者（或 agent）应用后在本机运行 `node tools/build-data.mjs` 生成 `data.json`，每次新建临时分支 `policy-update-<UTC时间戳>`，只提交有变化的 JSON（`data/policy.json`、需要时含 `data/torn-organizedcrimes.json`、`data.json`），向 `main` 开 PR，人工核对后合并；不设常驻分支。合并前把关由 CI 承担：`npm test` 增加离线一致性测试（校验真实 `policy.json`、官方快照、`data.json` 自洽及编辑器纯逻辑），PR 上另保留只读的在线校验 `node tools/build-data.mjs --check`（不写仓库、不需要 secret）。不设机器人回写工作流，不配置任何仓库 secret。
 
 ## Considered Options
 
