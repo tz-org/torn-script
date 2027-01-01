@@ -31,15 +31,15 @@ const STORAGE_KEYS = {
   LAST_UPDATE: 'novoc_LAST_UPDATE',
 };
 
-// 静态数据制品的合法整包形状（五张表）：数组 = 名单表，对象 = 映射表。
-// overrides 覆盖指定表，用于构造「部分表有数据」的载荷。
+// 静态数据制品的合法整包形状（四张表）：数组 = 名单表，对象 = 映射表。
+// overrides 覆盖指定表（或补入旧制品才有的键，如 MANAGER_CARE），
+// 用于构造「部分表有数据」或「旧五表制品」的载荷。
 function payload(overrides = {}) {
   return {
     OC_NOT_DO: [],
     INFLUENCE: {},
     CPRRange: {},
     RESTRICTION_OC_LIST: [],
-    MANAGER_CARE: [],
     ...overrides,
   };
 }
@@ -52,7 +52,6 @@ function freshCache() {
     [STORAGE_KEYS.CPRRange]: {},
     [STORAGE_KEYS.OC_NOT_DO]: [],
     [STORAGE_KEYS.RESTRICTION_OC_LIST]: [],
-    [STORAGE_KEYS.MANAGER_CARE]: [],
     [STORAGE_KEYS.LAST_UPDATE]: Date.now(),
   };
 }
@@ -64,7 +63,7 @@ function stripUserscriptHeader(source) {
 // 把 data 选项解析为一次 GET 的响应：
 // - { status }：HTTP 失败，走 onerror；
 // - { text }：原样返回 responseText（用于非 JSON / 坏响应）；
-// - 其余值：当作整包载荷 JSON 序列化（缺省为五表全空的合法载荷）。
+// - 其余值：当作整包载荷 JSON 序列化（缺省为四表全空的合法载荷）。
 function resolveResponse(data, request, callIndex) {
   const spec = typeof data === 'function' ? data(request, callIndex) : data;
   if (spec && typeof spec === 'object' && !Array.isArray(spec)) {
@@ -85,7 +84,7 @@ function resolveResponse(data, request, callIndex) {
  * @param {object|null} [options.cache]     GM 缓存初值；null=空缓存。其余值与 freshCache() 合并。
  * @param {object|Function} [options.data]  静态数据制品的 GET 响应：整包载荷（用 payload() 构造），
  *                                          或 { status } 模拟 HTTP 失败、{ text } 模拟原始响应体，
- *                                          或 (request, callIndex) => 上述之一；缺省为五表全空的合法载荷。
+ *                                          或 (request, callIndex) => 上述之一；缺省为四表全空的合法载荷。
  * @param {(window)=>void} [options.beforeEval] eval 前调整 DOM（如切换激活页签）。
  * @returns {Promise<{window, document, store, requests, errors, close:()=>void}>}
  */

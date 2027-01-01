@@ -498,7 +498,7 @@
           100
         ],
         "yellowRange": [
-          60,
+          65,
           100
         ]
       },
@@ -508,7 +508,7 @@
           100
         ],
         "yellowRange": [
-          60,
+          65,
           100
         ]
       },
@@ -518,7 +518,7 @@
           100
         ],
         "yellowRange": [
-          60,
+          65,
           100
         ]
       },
@@ -528,7 +528,7 @@
           100
         ],
         "yellowRange": [
-          60,
+          65,
           100
         ]
       },
@@ -538,17 +538,11 @@
           100
         ],
         "yellowRange": [
-          60,
+          65,
           100
         ]
       }
     }
   },
-  "RESTRICTION_OC_LIST": [],
-  "MANAGER_CARE": [
-    "Break the Bank",
-    "Stacking the Deck",
-    "Lock Stock",
-    "Ace in the Hole"
-  ]
+  "RESTRICTION_OC_LIST": []
 }

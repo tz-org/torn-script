@@ -5,6 +5,7 @@
 ## 在探索之前，阅读这些文件
 
 - **`nov-oc/docs/GLOSSARY.md`**：本上下文的术语表。
+- **`nov-oc/docs/RULES.md`**：业务规则手册（CPR/空转/状态/排除/排班/排序口径与已确认可见变化）。
 - **`nov-oc/docs/adr/`**：阅读与即将工作的区域相关的 ADR。
 
 如果这些文件不存在，**静默继续**。不要标记它们的缺失，也不要建议提前创建它们。`/domain-modeling` 技能（通过 `/grill-with-docs` 和 `/improve-codebase-architecture` 访问）会在术语或决策实际需要解决时延迟创建它们。
@@ -19,15 +20,21 @@
 │   ├── AGENTS.md
 │   ├── docs/
 │   │   ├── GLOSSARY.md
+│   │   ├── RULES.md
 │   │   ├── adr/
 │   │   │   ├── 0001-data-upstream-and-authority.md
-│   │   │   └── 0002-policy-and-generated-data-split.md
+│   │   │   ├── 0002-policy-and-generated-data-split.md
+│   │   │   ├── 0003-unified-rules-and-modular-source.md
+│   │   │   └── 0004-remove-manager-mode.md
 │   │   └── agents/
 │   │       ├── issue-tracker.md
 │   │       ├── triage-labels.md
 │   │       └── domain.md
 │   ├── data.json
-│   └── nov-oc.user.js
+│   ├── src/                         ← 用户脚本分层源码（由构建拼回单文件）
+│   ├── tools/                       ← 用户脚本构建器与数据生成器
+│   ├── tests/                       ← 离线回归测试
+│   └── nov-oc.user.js               ← 构建产物
 └── .github/workflows/nov-oc-ci.yml   ← 唯一根目录例外
 ```
 

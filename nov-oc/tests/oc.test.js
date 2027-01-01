@@ -11,13 +11,12 @@ const isDataRequest = (url) =>
   url.startsWith(`${DATA_URL}?t=`) &&
   /^\d+$/.test(url.slice(DATA_URL.length + 3));
 
-// 静态数据制品的五张表（与脚本 TABLES 注册表一致）。
+// 静态数据制品的四张表（与脚本 TABLES 注册表一致；旧制品多出的 MANAGER_CARE 键被忽略）。
 const TABLE_KEYS = [
   'OC_NOT_DO',
   'INFLUENCE',
   'CPRRange',
   'RESTRICTION_OC_LIST',
-  'MANAGER_CARE',
 ];
 
 // 快照基线事实（独立 source of truth：保存的 OC 页面快照）
@@ -391,6 +390,52 @@ test('缓存过期拉取失败：状态区提示当前使用旧数据', async ()
   close();
 });
 
+test('降级载荷：主表全空不写存储不刷新时间戳，保留旧缓存与旧权重', async () => {
+  // (c)-1 字面口径：三张主表（gatesDefault）全空的合法形状载荷视同失败，
+  // 不写存储不刷时间戳，有旧缓存继续用旧值。
+  const staleTs = Date.now() - 2 * 60 * 60 * 1000;
+  const oldInfluence = { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } };
+  const { store, document: doc, errors, close } = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: oldInfluence,
+      [STORAGE_KEYS.LAST_UPDATE]: staleTs,
+    },
+    // 主表全空 + 限制表非空：形状合法但主表全空的降级载荷
+    data: payload({ RESTRICTION_OC_LIST: ['Manifest Cruelty'] }),
+  });
+
+  assert.deepEqual(errors, [], '降级载荷走失败提示路径，不产生脚本错误');
+  assert.deepEqual(store[STORAGE_KEYS.INFLUENCE], oldInfluence, '旧缓存应保留');
+  assert.equal(store[STORAGE_KEYS.LAST_UPDATE], staleTs, '时间戳不应刷新');
+  assert.equal(thiefBadge(doc).textContent, '88', '角标应反映旧缓存权重');
+  const text = doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent;
+  assert.match(text || '', /旧数据/, '状态条应提示当前使用旧数据');
+  close();
+});
+
+test('降级载荷：无旧缓存时不写任何表键，运行时回落空默认值', async () => {
+  const { store, document: doc, close } = await loadOC({
+    cache: null,
+    data: payload(), // 四表全空
+  });
+
+  for (const key of TABLE_KEYS) {
+    assert.equal(store[STORAGE_KEYS[key]], undefined, `${key} 不应写入存储`);
+  }
+  assert.equal(store[STORAGE_KEYS.LAST_UPDATE], undefined, '时间戳不应写入');
+  assert.equal(
+    thiefBadge(doc).textContent,
+    '0',
+    '无数据时角标按 0 显示（运行时为空默认值）',
+  );
+  assert.match(
+    doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent || '',
+    /失败/,
+    '降级载荷应走失败提示',
+  );
+  close();
+});
+
 test('缓存过期拉取成功：新数据覆盖存储并刷新时间戳', async () => {
   const staleTs = Date.now() - 2 * 60 * 60 * 1000;
   const { store, document: doc, errors, close } = await loadOC({
@@ -407,6 +452,33 @@ test('缓存过期拉取成功：新数据覆盖存储并刷新时间戳', async
   assert.equal(store[STORAGE_KEYS.INFLUENCE][BREAK_THE_BANK][THIEF_SLOT], 77);
   assert.ok(store[STORAGE_KEYS.LAST_UPDATE] > staleTs, '时间戳应被刷新');
   assert.equal(thiefBadge(doc).textContent, '77');
+  close();
+});
+
+test('统一缓存判定：四张表均为空容器但存储中存在时视为有缓存，不触发拉取', async () => {
+  // 统一口径（hasCachedTableData）：四张表任一在 GM 存储中存在（非 null）即有缓存，
+  // 空容器也算——freshCache 场景不应重复发请求。
+  const { requests, document: doc, errors, close } = await loadOC();
+  assert.deepEqual(errors, []);
+  assert.equal(requests.length, 0, '存储中已有四张表（含空容器）时不应发请求');
+  assert.equal(
+    doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent,
+    '已加载',
+  );
+  close();
+});
+
+test('统一缓存判定：仅空容器旧缓存 + 拉取失败，提示「当前使用旧数据」与刷新判定同口径', async () => {
+  const { document: doc, close } = await loadOC({
+    cache: { [STORAGE_KEYS.LAST_UPDATE]: Date.now() - 2 * 60 * 60 * 1000 },
+    data: { status: 500 },
+  });
+  const text = doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent;
+  assert.equal(
+    text,
+    '失败 · 当前使用旧数据',
+    '失败提示与 shouldRefreshData 共用 hasCachedTableData：任一表存在即视为可回退',
+  );
   close();
 });
 
@@ -452,7 +524,7 @@ test('fixture：函数形式响应按请求顺序返回（手动同步发起第�
   close();
 });
 
-test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次写入缓存', async () => {
+test('静态数据拉取：单一 GET 取回整包数据制品，四张表一次写入缓存', async () => {
   const remote = payload({
     OC_NOT_DO: ['Manifest Cruelty'],
     INFLUENCE: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 20 } },
@@ -462,7 +534,6 @@ test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次
       },
     },
     RESTRICTION_OC_LIST: ['Manifest Cruelty'],
-    MANAGER_CARE: [BREAK_THE_BANK],
   });
   const startedAt = Date.now();
   const { requests, store, document: doc, errors, close } = await loadOC({
@@ -486,6 +557,11 @@ test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次
       `${key} 应整包写入当前脚本的存储键 ${STORAGE_KEYS[key]}`,
     );
   }
+  assert.equal(
+    store[STORAGE_KEYS.MANAGER_CARE],
+    undefined,
+    '脚本按四张表注册，不应写入旧表键 novoc_MANAGER_CARE',
+  );
   assert.ok(
     store[STORAGE_KEYS.LAST_UPDATE] >= startedAt,
     '拉取成功应刷新更新时间',
@@ -496,6 +572,96 @@ test('静态数据拉取：单一 GET 取回整包数据制品，五张表一次
     '角标应基于整包写入的权重计算',
   );
   close();
+});
+
+test('新旧制品兼容：旧五表制品含 MANAGER_CARE 时正常加载并整包忽略该键，旧 GM 键不读取', async () => {
+  // 旧制品（阶段 3 生成器改造前）：四张必需表 + 多出的 MANAGER_CARE 键（含数据）。
+  // 校验只看四张必需表：多出的键被忽略而非整包拒绝。
+  // 注：INFLUENCE 给一条无关 OC 的数据，避免主表全空被判为降级载荷
+  // （主表全空的口径见「降级载荷」用例）；BREAK_THE_BANK 无权重，角标仍按 0 显示。
+  const legacyArtifact = payload({
+    INFLUENCE: { 'Unrelated Crime': { [THIEF_SLOT]: 20 } },
+    MANAGER_CARE: [BREAK_THE_BANK],
+  });
+
+  // 只读包装 GM_getValue 记录读取的键，观测「旧 GM 键不再读取」。
+  const readKeys = [];
+  const { requests, store, document: doc, errors, close } = await loadOC({
+    cache: null,
+    data: legacyArtifact,
+    beforeEval(window) {
+      const orig = window.GM_getValue;
+      window.GM_getValue = (key, fallback) => {
+        readKeys.push(key);
+        return orig(key, fallback);
+      };
+    },
+  });
+
+  assert.deepEqual(errors, []);
+  assert.equal(requests.length, 1, '旧制品也应一次 GET 正常加载');
+  for (const key of TABLE_KEYS) {
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(store[STORAGE_KEYS[key]])),
+      legacyArtifact[key],
+      `${key} 应照常整包写入`,
+    );
+  }
+  assert.equal(
+    store[STORAGE_KEYS.MANAGER_CARE],
+    undefined,
+    'MANAGER_CARE 应被忽略，不写入存储',
+  );
+  assert.ok(
+    store[STORAGE_KEYS.LAST_UPDATE] > 0,
+    '旧制品加载成功后时间戳应正常刷新',
+  );
+  assert.equal(
+    doc.querySelector('#novoc-sync-status .novoc-status-text')?.textContent,
+    '已加载',
+    '旧五表制品应按成功加载处理',
+  );
+  assert.ok(
+    !readKeys.includes(STORAGE_KEYS.MANAGER_CARE),
+    '不应读取旧 GM 键 novoc_MANAGER_CARE',
+  );
+  assert.equal(
+    thiefBadge(doc).textContent,
+    '0',
+    'MANAGER_CARE 中的 OC 无权重数据，角标按 0 显示',
+  );
+  close();
+});
+
+test('旧 GM 键残留：novoc_MANAGER_CARE 有旧数据时被忽略，行为与无该键一致', async () => {
+  // 本地残留旧 GM 键（无 GM_deleteValue 权限，ADR-0004）：脚本加载时不读取它，
+  // 名单/权重/CPR 判定与干净环境完全一致。
+  const withLegacyKey = await loadOC({
+    cache: {
+      [STORAGE_KEYS.MANAGER_CARE]: [BREAK_THE_BANK],
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } },
+    },
+  });
+  const baseline = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } } },
+  });
+
+  assert.equal(
+    thiefBadge(withLegacyKey.document).textContent,
+    thiefBadge(baseline.document).textContent,
+    '旧 GM 键残留不应影响权重角标',
+  );
+  assert.deepEqual(
+    [...withLegacyKey.document.querySelectorAll('[data-oc-id]')].map(
+      (c) => c.dataset.ocId,
+    ),
+    [...baseline.document.querySelectorAll('[data-oc-id]')].map(
+      (c) => c.dataset.ocId,
+    ),
+    '旧 GM 键残留不应影响排序',
+  );
+  withLegacyKey.close();
+  baseline.close();
 });
 
 test('脏数据：缺表/表形状非法/响应非 JSON 时整包拒绝写入，旧缓存与时间戳保留', async () => {
@@ -542,7 +708,7 @@ test('脏数据：缺表/表形状非法/响应非 JSON 时整包拒绝写入，
       errors.some((e) => e.includes(message)),
       `${name}：失败原因应写入 console.error（期望含「${message}」，实际：${errors.join(' | ')}）`,
     );
-    // 整包拒绝：五张表与时间戳全部保持旧值
+    // 整包拒绝：四张表与时间戳全部保持旧值
     assert.deepEqual(
       store[STORAGE_KEYS.INFLUENCE],
       oldInfluence,
@@ -946,6 +1112,94 @@ test('限制名单 OC 有真实成员：角标/按钮/排序均不判为不参�
   noMembers.close();
 });
 
+test('限制名单 OC 缺槽位容器：保持不排除，覆盖层/排序与排除场景区分', async () => {
+  // (c)-3 回归：judgeExclusion 的「缺槽位容器保持不排除」分支此前只有纯函数
+  // 单测，缺 jsdom 端到端。对照场景（有容器无成员 → 排除置底）见上方
+  // 「统一判定：带前后缀页面名的限制名单（无成员）OC」用例。
+  const noContainer = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.RESTRICTION_OC_LIST]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      window.document.querySelectorAll('[data-oc-id]').forEach((card) => {
+        const el = card.querySelector('.panelTitle___aAp8m');
+        if (!el || el.textContent.trim() !== BREAK_THE_BANK) return;
+        // 整个 notOpening 容器移除：缺槽位容器场景
+        card
+          .querySelectorAll('.notOpening___AAAAm, .notOpening____hcIm')
+          .forEach((container) => container.remove());
+      });
+    },
+  });
+  const cards = [...noContainer.document.querySelectorAll('[data-oc-id]')].filter(
+    (c) => crimeName(c) === BREAK_THE_BANK,
+  );
+  assert.equal(cards.length, 5, '快照应含 5 张 Break the Bank 卡片');
+
+  for (const card of cards) {
+    assert.ok(
+      card.querySelector('[data-oc-overlay]'),
+      '缺槽位容器的卡片仍应创建覆盖层',
+    );
+    assert.equal(
+      card.querySelector('[data-oc-overlay] span[title="该OC被标记为不参与"]'),
+      null,
+      '缺槽位容器时覆盖层不应提示「这个OC不做」（保持不排除）',
+    );
+  }
+
+  // 对照：有容器但无真实成员 → 必须显示排除块。证明上面的「无排除块」
+  // 断言并非空转（该场景下卡片位置本身无法区分排除与否：无容器卡合法地
+  // 落在普通组，与排除置底同样处于尾部）。
+  const control = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.RESTRICTION_OC_LIST]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      window.document.querySelectorAll('[data-oc-id]').forEach((card) => {
+        const el = card.querySelector('.panelTitle___aAp8m');
+        if (!el || el.textContent.trim() !== BREAK_THE_BANK) return;
+        card
+          .querySelectorAll('.notOpening___AAAAm .validSlot___QOdxL')
+          .forEach((slot) => slot.classList.remove('validSlot___QOdxL'));
+      });
+    },
+  });
+  const controlCards = [...control.document.querySelectorAll('[data-oc-id]')].filter(
+    (c) => crimeName(c) === BREAK_THE_BANK,
+  );
+  assert.ok(
+    controlCards.every((c) =>
+      c.querySelector('[data-oc-overlay] span[title="该OC被标记为不参与"]'),
+    ),
+    '对照：有容器无成员的限制名单 OC 应显示排除块',
+  );
+  noContainer.close();
+  control.close();
+});
+
+test('fixture 不变量：每张卡片恰好一个 notOpening 容器', async () => {
+  // readCardFacts 的容器单读与排除判定（hasRealMember 取首个容器）都依赖
+  // 「每卡恰好一个 notOpening 容器」的 DOM 不变量（02-facts.js 注释声明）。
+  // 用快照夹具把不变量钉住：Torn 改版破坏假设时此处先红。
+  const { document: doc, close } = await loadOC();
+  const cards = [...doc.querySelectorAll('[data-oc-id]')];
+  assert.equal(cards.length, 18, '快照应含 18 张卡片');
+  for (const card of cards) {
+    const containers = card.querySelectorAll(
+      '.notOpening___AAAAm, .notOpening____hcIm',
+    );
+    assert.equal(
+      containers.length,
+      1,
+      `卡片 ${card.dataset.ocId} 应恰好有一个 notOpening 容器`,
+    );
+  }
+  close();
+});
+
 test('缓存失败提示：仅非 INFLUENCE 表有旧数据时也应提示「当前使用旧数据」', async () => {
   const { document: doc, close } = await loadOC({
     cache: {
@@ -1101,6 +1355,44 @@ test('追认修复 a：planning 变化后 tick 刷新会重跑排班红字检查
   close();
 });
 
+test('tick 刷新：notOpening 容器每卡每轮只查一次（#18 查询级单读）', async () => {
+  const { document: doc, errors, close } = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} } },
+  });
+  assert.deepEqual(errors, []);
+
+  const card = [...doc.querySelectorAll('[data-oc-id]')].find(
+    (c) => crimeName(c) === BREAK_THE_BANK,
+  );
+  assert.ok(card, '快照应包含 Break the Bank 卡片');
+
+  // 实例级只读包装：仅计数 notOpening 容器查询，不改行为（harness 只读包装约定）
+  let notOpeningQueries = 0;
+  const countNotOpening =
+    (orig) =>
+    function (sel, ...rest) {
+      if (typeof sel === 'string' && sel.includes('notOpening')) {
+        notOpeningQueries++;
+      }
+      return orig.call(this, sel, ...rest);
+    };
+  card.querySelector = countNotOpening(card.querySelector);
+  card.querySelectorAll = countNotOpening(card.querySelectorAll);
+
+  // 触发一次 tick：变更倒计时文本 → timer observer 回调 → refreshCard
+  const timer = card.querySelector('.title___CHnYN, .title___b7wYN');
+  assert.ok(timer, '卡片应含倒计时元素');
+  timer.textContent = `${timer.textContent.trim()}X`;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(
+    notOpeningQueries,
+    1,
+    '一轮 tick 内应只查一次 notOpening 容器：槽位读取、排除判定与角标溢出样式共用同一份容器结论',
+  );
+  close();
+});
+
 test('全局监听基线：document.body 上仅注册列表出现监听，不创建额外控件', async () => {
   const bodyObservers = [];
   const { document: doc, close } = await loadOC({
@@ -1145,13 +1437,12 @@ test('全局监听基线：document.body 上仅注册列表出现监听，不创
   close();
 });
 
-test('兜底判定 characterization：主数据表全空时名单/关注表运行时被重置，存储保留', async () => {
+test('兜底判定 characterization：主数据表全空时名单表运行时被重置，存储保留', async () => {
   // 既有口径钉住：applyDefaultData 的兜底判定只看三张主数据表
   // （OC_NOT_DO / INFLUENCE / CPRRange，TABLES 注册表中 gatesDefault 的三张）；
-  // 三者全空时会把 RESTRICTION_OC_LIST / MANAGER_CARE 一并重置为空——
-  // 即使它们在缓存里有数据。存储本身不受影响，仅运行时被清。
-  // 观测面选 RESTRICTION_OC_LIST（置底行为 DOM 可观测）；
-  // MANAGER_CARE 走同一重置循环，但其效果仅体现在犯罪名匹配候选集，不单独断言。
+  // 三者全空时会把 RESTRICTION_OC_LIST 一并重置为空——
+  // 即使它在缓存里有数据。存储本身不受影响，仅运行时被清。
+  // 观测面选 RESTRICTION_OC_LIST（置底行为 DOM 可观测）。
   const noMemberBeforeEval = (window) => {
     window.document.querySelectorAll('[data-oc-id]').forEach((card) => {
       const el = card.querySelector('.panelTitle___aAp8m');
@@ -1170,7 +1461,6 @@ test('兜底判定 characterization：主数据表全空时名单/关注表运�
   const wiped = await loadOC({
     cache: {
       [STORAGE_KEYS.RESTRICTION_OC_LIST]: [BREAK_THE_BANK],
-      [STORAGE_KEYS.MANAGER_CARE]: [BREAK_THE_BANK],
     },
     beforeEval: noMemberBeforeEval,
   });
@@ -1247,4 +1537,582 @@ test('卡片移除后重新插入：倒计时监听重建，overlay 继续更新
 
   spy.disconnect();
   close();
+});
+
+// ==================== 规则层（一）已确认可见变化 ====================
+
+// 找一个「可点击（未被原生禁用）且位于可加入槽位」的 Join 按钮
+const findClickableJoinBtn = (card) =>
+  [...card.querySelectorAll('.joinButton___HsLtQ')].find(
+    (b) =>
+      !b.disabled && b.closest('.waitingJoin___xdWc1, .waitingJoin___nUKtz'),
+  );
+
+const setCardTimer = (card, text) => {
+  const timer = card.querySelector('.title___CHnYN, .title___b7wYN');
+  timer.textContent = text;
+};
+
+test('member unavailable：覆盖层本地块显示「等待玩家」，状态图标与底色沿用约定', async () => {
+  let cardId;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const card = window.document.querySelector('[data-oc-id]');
+      cardId = card.dataset.ocId;
+      card
+        .querySelector('.iconContainer___FDRP9')
+        .setAttribute('aria-label', 'member unavailable');
+    },
+  });
+  const card = doc.querySelector(`[data-oc-id="${cardId}"]`);
+  const overlay = card.querySelector('[data-oc-overlay]');
+  assert.ok(overlay, 'member unavailable 卡片仍应创建覆盖层');
+
+  const localEl = overlay.querySelector(
+    'span[title="有成员暂时无法行动，等待恢复"]',
+  );
+  assert.ok(localEl, '本地块应按等玩家状态设置 title');
+  assert.equal(localEl.textContent.trim(), '等待玩家');
+  assert.equal(localEl.style.backgroundColor, 'rgb(117, 121, 71)');
+
+  const statusEl = overlay.children[0].children[0];
+  assert.equal(statusEl.textContent.trim(), '⏳︎ 等玩家');
+  // 默认覆盖层配色（isUseLevelColor = false）：状态/计时/名称/等级四块统一灰底，
+  // 只有本地提示块按状态表着色（docs/RULES.md 第 7 节）
+  assert.equal(statusEl.style.backgroundColor, 'rgb(119, 119, 119)');
+  close();
+});
+
+test('失败/成功卡片选择器：当前哈希（failed___VeCWP / success___wyM7I）阻止覆盖层创建', async () => {
+  let failedId, successId;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const wdoc = window.document;
+      const cards = [...wdoc.querySelectorAll('[data-oc-id]')];
+      const mark = (card, cls) => {
+        const marker = wdoc.createElement('div');
+        marker.className = cls;
+        card.querySelector('.scenario___H5WJU').appendChild(marker);
+        return card.dataset.ocId;
+      };
+      failedId = mark(cards[0], 'failed___VeCWP');
+      successId = mark(cards[1], 'success___wyM7I');
+    },
+  });
+  const failedCard = doc.querySelector(`[data-oc-id="${failedId}"]`);
+  const successCard = doc.querySelector(`[data-oc-id="${successId}"]`);
+  assert.equal(
+    failedCard.querySelector('[data-oc-overlay]'),
+    null,
+    '失败卡片（当前哈希）不应创建覆盖层',
+  );
+  assert.equal(
+    successCard.querySelector('[data-oc-overlay]'),
+    null,
+    '成功卡片（当前哈希）不应创建覆盖层',
+  );
+  assert.equal(
+    doc.querySelectorAll('[data-oc-overlay]').length,
+    CARD_COUNT - 2,
+    '其余卡片仍创建覆盖层',
+  );
+  close();
+});
+
+test('Join title 归属：无提示时保留外部设置的 title，不写归属标记', async () => {
+  let foreignBtn;
+  const { close } = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} } },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      // 压低倒计时使空转不过长（空转 = 倒计时 - 空位数×24h，1 小时必截为 0），
+      // 且无 CPRRange 数据 → 该卡所有槽位都无脚本提示
+      setCardTimer(card, '00:01:00:00');
+      foreignBtn = findClickableJoinBtn(card);
+      assert.ok(foreignBtn, '前置：应找到可点击的 Join 按钮');
+      foreignBtn.title = '外部脚本提示';
+    },
+  });
+  assert.equal(
+    foreignBtn.title,
+    '外部脚本提示',
+    '脚本无提示时不应清除或覆盖其他脚本设置的 title',
+  );
+  assert.ok(
+    !foreignBtn.hasAttribute('data-oc-title'),
+    '脚本未设置 title 时不应写归属标记',
+  );
+  close();
+});
+
+test('Join title 归属：排除时写入脚本提示并标记归属，解除后只清除自己的 title', async () => {
+  let ownBtn, cardRef;
+  const { close } = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.OC_NOT_DO]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      cardRef = card;
+      // 压低倒计时，保证排除解除后没有「空转时间过长」提示干扰断言
+      setCardTimer(card, '00:01:00:00');
+      ownBtn = findClickableJoinBtn(card);
+      assert.ok(ownBtn, '前置：应找到可点击的 Join 按钮');
+    },
+  });
+  assert.equal(ownBtn.disabled, true, '排除时按钮应禁用');
+  assert.equal(ownBtn.title, '不参与', '排除时按钮 title 应为脚本提示');
+  assert.ok(ownBtn.hasAttribute('data-oc-title'), '脚本设置的 title 应带归属标记');
+
+  // 解除排除：改名 + 变更倒计时触发 tick 重判
+  cardRef.querySelector('.panelTitle___aAp8m').textContent = 'Other OC Title Freed';
+  setCardTimer(cardRef, '00:01:00:00X');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(ownBtn.disabled, false, '排除解除后应恢复可点');
+  assert.ok(!ownBtn.hasAttribute('title'), '脚本设置的 title 应被清除');
+  assert.ok(!ownBtn.hasAttribute('data-oc-title'), '归属标记应一并清除');
+  close();
+});
+
+// Join 描边断言：jsdom 对颜色的序列化可能是原始十六进制或 rgb 形式，两者都识别
+const strokeColorOf = (shadow) => {
+  if (!shadow) return '';
+  if (shadow.includes('#f08c00') || shadow.includes('240, 140, 0')) return 'yellow';
+  if (shadow.includes('#62a362') || shadow.includes('98, 163, 98')) return 'green';
+  if (shadow.includes('#ff0000') || shadow.includes('255, 0, 0')) return 'red';
+  return `unexpected:${shadow}`;
+};
+
+// 把卡片倒计时设为「空位数×24h + extraDays」对应的 dd:hh:mm:ss，
+// 用以精确构造空转档位（空转天数 = extraDays）。
+const setCardIdleDays = (card, extraDays) => {
+  const waitingCount = card.querySelectorAll(
+    '.waitingJoin___xdWc1, .waitingJoin___nUKtz',
+  ).length;
+  const totalDays = waitingCount + extraDays;
+  const dd = Math.floor(totalDays);
+  const hh = Math.round((totalDays - dd) * 24);
+  setCardTimer(
+    card,
+    `${String(dd).padStart(2, '0')}:${String(hh).padStart(2, '0')}:00:00`,
+  );
+};
+
+// 描边场景：给定 CPR 值与空转天数，返回 Break the Bank 上 Muscle #2
+// 可加入槽位 Join 按钮的描边颜色。空转天数由「倒计时 = 空位数×24h + 天数」精确构造。
+async function loadStrokeScenario({ playerCPR, idleDays }) {
+  let cardId;
+  const scenario = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.CPRRange]: {
+        [BREAK_THE_BANK]: {
+          [CPR_JOB]: { greenRange: [70, 100], yellowRange: [60, 80] },
+        },
+      },
+    },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      cardId = card.dataset.ocId;
+      setCardIdleDays(card, idleDays);
+      setJobCPR(card, playerCPR);
+    },
+  });
+  const card = scenario.document.querySelector(`[data-oc-id="${cardId}"]`);
+  const strokes = jobWrappers(card)
+    .map((w) => w.querySelector('.joinButton___HsLtQ'))
+    .filter(
+      (b) =>
+        b && b.closest('.waitingJoin___xdWc1, .waitingJoin___nUKtz'),
+    )
+    .map((b) => strokeColorOf(b.style.boxShadow));
+  return { strokes, close: scenario.close };
+}
+
+// ==================== 规则层（二）：排班矩阵与排序 ====================
+
+// 排序后的卡片顺序 seam：整脚本执行并完成 rAF 重排后的 data-oc-id 序列
+const cardOrder = (doc) =>
+  [...doc.querySelectorAll('[data-oc-id]')].map((c) => c.dataset.ocId);
+
+// 把卡片状态改为「等玩家」
+const markWaitingPlayer = (card) => {
+  card
+    .querySelector('.iconContainer___FDRP9')
+    .setAttribute('aria-label', 'member unavailable');
+};
+
+// 切换激活页签：找不到目标页签时移除全部激活标记（getCurrentTab → unknown）
+const activateTab = (window, tabName) => {
+  const doc = window.document;
+  doc.querySelector('.button___IkaYH.active___T7KUU')?.classList.remove('active___T7KUU');
+  const target = [...doc.querySelectorAll('.button___IkaYH')].find((b) =>
+    b.querySelector('.tabName___ETb5E')?.textContent.trim() === tabName,
+  );
+  if (target) target.classList.add('active___T7KUU');
+};
+
+test('排序：非排除的等玩家卡置顶（紧随排班异常之后，本场景无异常卡）', async () => {
+  let targetId;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) !== BREAK_THE_BANK,
+      );
+      assert.ok(card, '快照应含非名单卡片');
+      targetId = card.dataset.ocId;
+      markWaitingPlayer(card);
+    },
+  });
+  assert.equal(cardOrder(doc)[0], targetId, '等玩家卡应排在首位（Recruiting 页签无异常置顶）');
+  close();
+});
+
+test('排序：Unknown 页签保留排班红字但不触发异常置顶', async () => {
+  // 让目标卡成为唯一的排班异常卡：目标槽位移除 planning 图标，
+  // 其余卡的「无 planning 有成员」槽位补上 planning 图标。
+  let targetId, targetTitle;
+  const setupUniqueAnomaly = (window) => {
+    const wdoc = window.document;
+    const cards = [...wdoc.querySelectorAll('[data-oc-id]')];
+    const target = cards[0];
+    targetId = target.dataset.ocId;
+    const wrapper = [...target.querySelectorAll('.wrapper___oNsT_')].find(
+      (w) =>
+        w.querySelector('.slotIcon___GXhNz')?.querySelector('.planning___ZQceC') &&
+        w.querySelector('.slotBody___n3Kla')?.matches('.validSlot___QOdxL'),
+    );
+    assert.ok(wrapper, '目标卡应含 planning 中且有成员的槽位');
+    wrapper.querySelector('.planning___ZQceC').remove();
+    targetTitle = wrapper.querySelector('.title___cCGsf');
+    cards.forEach((card) => {
+      if (card === target) return;
+      card.querySelectorAll('.wrapper___oNsT_').forEach((w) => {
+        const icon = w.querySelector('.slotIcon___GXhNz');
+        const body = w.querySelector('.slotBody___n3Kla');
+        if (
+          icon &&
+          body?.matches('.validSlot___QOdxL') &&
+          !icon.querySelector('.planning___ZQceC')
+        ) {
+          const planning = wdoc.createElement('div');
+          planning.className = 'planning___ZQceC';
+          icon.appendChild(planning);
+        }
+      });
+    });
+  };
+
+  // Recruiting 基线：唯一异常卡也不置顶
+  const baseline = await loadOC({ beforeEval: setupUniqueAnomaly });
+  const baselineOrder = cardOrder(baseline.document);
+  const targetTitleEl = baseline.document.querySelector(`[data-oc-id="${targetId}"] .title___cCGsf`);
+  assert.equal(targetTitleEl.style.color, 'rgb(255, 0, 0)', 'Recruiting 页签异常岗位标题应标红');
+  baseline.close();
+
+  // Unknown 页签：红字保留，但不置顶，顺序与 Recruiting 基线完全一致
+  const unknown = await loadOC({
+    beforeEval(window) {
+      setupUniqueAnomaly(window);
+      activateTab(window, 'NoSuchTab');
+    },
+  });
+  assert.deepEqual(cardOrder(unknown.document), baselineOrder, 'Unknown 页签不应触发异常置顶');
+  const unknownTitle = unknown.document.querySelector(`[data-oc-id="${targetId}"] .title___cCGsf`);
+  assert.equal(unknownTitle.style.color, 'rgb(255, 0, 0)', 'Unknown 页签异常岗位标题应保留红字');
+  unknown.close();
+
+  // 对照：Planning 页签同场景置顶生效
+  const planning = await loadOC({
+    beforeEval(window) {
+      setupUniqueAnomaly(window);
+      activateTab(window, 'Planning');
+    },
+  });
+  assert.equal(cardOrder(planning.document)[0], targetId, 'Planning 页签异常卡应置顶');
+  planning.close();
+});
+
+test('排序：排除名单卡即使同时等玩家也置底', async () => {
+  let excludedId, waitingId;
+  const { document: doc, close } = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.OC_NOT_DO]: [BREAK_THE_BANK],
+    },
+    beforeEval(window) {
+      const cards = [...window.document.querySelectorAll('[data-oc-id]')];
+      const excluded = cards.find((c) => crimeName(c) === BREAK_THE_BANK);
+      const waiting = cards.find((c) => crimeName(c) !== BREAK_THE_BANK);
+      assert.ok(excluded && waiting, '快照应同时含名单卡与非名单卡');
+      excludedId = excluded.dataset.ocId;
+      waitingId = waiting.dataset.ocId;
+      markWaitingPlayer(excluded);
+      markWaitingPlayer(waiting);
+    },
+  });
+  const order = cardOrder(doc);
+  assert.equal(order[0], waitingId, '非排除的等玩家卡应置顶');
+  const btbIds = order.filter((id) => {
+    const card = doc.querySelector(`[data-oc-id="${id}"]`);
+    return crimeName(card) === BREAK_THE_BANK;
+  });
+  assert.ok(
+    btbIds.every((id) => order.indexOf(id) >= order.length - btbIds.length),
+    '不参与名单卡（含等玩家的那张）应全部置底',
+  );
+  close();
+});
+
+test('排序：等玩家组内同分保持原相对顺序（稳定排序）', async () => {
+  let waitingIdsInFixtureOrder;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      const cards = [...window.document.querySelectorAll('[data-oc-id]')].filter(
+        (c) => crimeName(c) !== BREAK_THE_BANK,
+      );
+      const targets = cards.slice(0, 3);
+      waitingIdsInFixtureOrder = targets.map((c) => c.dataset.ocId);
+      targets.forEach(markWaitingPlayer);
+    },
+  });
+  const order = cardOrder(doc);
+  assert.deepEqual(
+    order.slice(0, 3),
+    waitingIdsInFixtureOrder,
+    '三张同分等玩家卡应占据前三且保持 fixture 原相对顺序',
+  );
+  close();
+});
+
+test('排序：Completed 页签不执行排序，卡片保持原顺序', async () => {
+  let fixtureOrder;
+  const { document: doc, close } = await loadOC({
+    beforeEval(window) {
+      activateTab(window, 'Completed');
+      fixtureOrder = [...window.document.querySelectorAll('[data-oc-id]')].map(
+        (c) => c.dataset.ocId,
+      );
+      // 制造会被排序的差异：一张等玩家卡 + 一张排除卡
+      const cards = [...window.document.querySelectorAll('[data-oc-id]')];
+      markWaitingPlayer(cards[0]);
+    },
+    cache: {
+      [STORAGE_KEYS.OC_NOT_DO]: [BREAK_THE_BANK],
+    },
+  });
+  assert.deepEqual(
+    cardOrder(doc),
+    fixtureOrder,
+    'Completed 页签不应重排（等玩家与排除差异均不影响顺序）',
+  );
+  close();
+});
+
+test('排序：动态新增卡片的重排按页签门控（Completed 不重排，其余重排）', async () => {
+  // 在列表末尾插入一张「等玩家」克隆卡（新 data-oc-id，走监听器的"检测到新卡片"分支），
+  // 返回插入后的卡片顺序。监听器有 200ms 节流，先等节流窗口过去再插入。
+  const insertClonedWaitingCard = async ({ document: doc }) => {
+    const source = doc.querySelector('[data-oc-id]');
+    const clone = source.cloneNode(true);
+    clone.dataset.ocId = 'oc-dynamic-new-card';
+    markWaitingPlayer(clone);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    source.parentNode.appendChild(clone);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return cardOrder(doc);
+  };
+
+  // 对照：非 Completed 页签动态新增等玩家卡应被重排到首位
+  const recruiting = await loadOC();
+  const recruitingOrder = await insertClonedWaitingCard(recruiting);
+  assert.equal(
+    recruitingOrder[0],
+    'oc-dynamic-new-card',
+    '动态新增的等玩家卡应被重排到首位',
+  );
+  recruiting.close();
+
+  // Completed 页签：动态新增卡片只应用覆盖层，不触发重排
+  const completed = await loadOC({
+    beforeEval(window) {
+      activateTab(window, 'Completed');
+    },
+  });
+  const completedOrder = await insertClonedWaitingCard(completed);
+  assert.equal(
+    completedOrder[completedOrder.length - 1],
+    'oc-dynamic-new-card',
+    'Completed 页签动态新增卡片应留在插入位置（末尾），不重排',
+  );
+  completed.close();
+});
+
+// ==================== 渲染与监听重构（#18）：角标节点 identity 回归 ====================
+
+// tick 与全量刷新都应「更新或创建」角标，而不是先删后建：
+// 刷新前后必须是同一个 DOM 节点（isConnected + 槽位直接子元素引用相等），
+// 且槽位内不出现重建出来的第二个角标。
+
+test('tick 刷新复用角标节点：更新而非先删后建', async () => {
+  const { window, document: doc, errors, close } = await loadOC({
+    cache: { [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: { [THIEF_SLOT]: 88 } } },
+  });
+  assert.deepEqual(errors, []);
+  const slot = thiefSlot(doc);
+  const badge = slot.querySelector(':scope > .oc-corner-index');
+  assert.ok(badge, '前置：角标应存在');
+  assert.equal(badge.textContent, '88');
+
+  const card = slot.closest('[data-oc-id]');
+  const timer = card.querySelector('.title___CHnYN, .title___b7wYN');
+  assert.ok(timer, '卡片应含倒计时元素');
+
+  // 用覆盖层写入次数确认 tick 刷新确实发生（与「卡片移除」测试同一观测法）
+  const overlay = card.querySelector('[data-oc-overlay]');
+  const mutations = [];
+  const spy = new window.MutationObserver(() => mutations.push(1));
+  spy.observe(overlay, { childList: true, characterData: true, subtree: true });
+
+  timer.textContent = `${timer.textContent.trim()}X`;
+  assert.ok(
+    await waitFor(() => mutations.length > 0, 1000),
+    '前置：变更倒计时应触发 tick 刷新',
+  );
+  spy.disconnect();
+
+  assert.ok(badge.isConnected, 'tick 刷新后角标节点应被复用（同一节点仍在文档中）');
+  assert.equal(
+    slot.querySelector(':scope > .oc-corner-index'),
+    badge,
+    '槽位直接子元素中不应出现重建的第二个角标',
+  );
+  assert.equal(doc.querySelectorAll('.oc-corner-index').length, BADGE_COUNT, 'tick 刷新后角标总数不变');
+  close();
+});
+
+test('全量刷新复用角标节点：手动同步后同一角标节点更新为新权重', async () => {
+  const { document: doc, errors, close } = await loadOC({
+    cache: null,
+    data: (request, callIndex) =>
+      payload({ INFLUENCE: { [BREAK_THE_BANK]: { [THIEF_SLOT]: callIndex === 0 ? 41 : 20 } } }),
+  });
+  assert.deepEqual(errors, []);
+  const slot = thiefSlot(doc);
+  const badge = slot.querySelector(':scope > .oc-corner-index');
+  assert.ok(badge, '前置：角标应存在');
+  assert.equal(badge.textContent, '41');
+
+  // 点击状态区 = 手动同步：第二次 GET 成功后走全量刷新路径 applyOverlays
+  doc.getElementById('novoc-sync-status').click();
+  assert.ok(
+    await waitFor(() => badge.isConnected && badge.textContent === '20', 3000),
+    '全量刷新应把角标更新为新权重（同一节点）',
+  );
+  assert.ok(badge.isConnected, '全量刷新后角标节点应被复用而非重建');
+  assert.equal(
+    slot.querySelector(':scope > .oc-corner-index'),
+    badge,
+    '槽位直接子元素中不应出现重建的第二个角标',
+  );
+  assert.equal(doc.querySelectorAll('.oc-corner-index').length, BADGE_COUNT, '全量刷新后角标总数不变');
+  close();
+});
+
+test('读不到 CPR（N/A）：判 red 无方向提示，Join 禁用带回收标记且描边恒红', async () => {
+  // 规则口径（docs/RULES.md 第 4 节）：有区间但读不到 CPR（含 NaN）→ red 且无方向提示；
+  // red 且读不到 → Join 禁用；描边独立于禁用状态，red（含读不到）恒红边。
+  let cardId;
+  const scenario = await loadOC({
+    cache: {
+      [STORAGE_KEYS.INFLUENCE]: { [BREAK_THE_BANK]: {} },
+      [STORAGE_KEYS.CPRRange]: {
+        [BREAK_THE_BANK]: {
+          [CPR_JOB]: { greenRange: [70, 100], yellowRange: [60, 80] },
+        },
+      },
+    },
+    beforeEval(window) {
+      const card = [...window.document.querySelectorAll('[data-oc-id]')].find(
+        (c) => crimeName(c) === BREAK_THE_BANK,
+      );
+      cardId = card.dataset.ocId;
+      // 压低倒计时使空转 0.5 天（<1 天），避免「空转时间过长」提示混入 title 断言
+      setCardIdleDays(card, 0.5);
+      setJobCPR(card, 'N/A');
+    },
+  });
+  const card = scenario.document.querySelector(`[data-oc-id="${cardId}"]`);
+  const wraps = jobWrappers(card);
+  assert.ok(wraps.length > 0, '快照的 Break the Bank 卡应含 Muscle #2 岗位');
+
+  // 角标：red 底色；无方向提示且空转不过长 → 不设 title
+  const badge = wraps[0].querySelector('.oc-corner-index');
+  assert.ok(badge, '岗位应生成权重角标');
+  assert.equal(
+    badge.style.background,
+    'rgb(201, 42, 42)',
+    '读不到 CPR 应判 red 并显示红色角标',
+  );
+  assert.equal(
+    badge.title,
+    '',
+    '读不到 CPR 无方向提示，空转不过长时不应设置提示 title',
+  );
+
+  // Join 按钮：脚本禁用 + 回收标记；描边独立于禁用状态，恒红边
+  const joins = wraps
+    .map((w) => w.querySelector('.joinButton___HsLtQ'))
+    .filter(Boolean);
+  assert.ok(joins.length > 0, 'Muscle #2 可加入槽位应含 Join 按钮');
+  assert.ok(
+    joins.every((b) => b.disabled),
+    '读不到 CPR 的可加入岗位 Join 按钮应被脚本禁用',
+  );
+  assert.ok(
+    joins.every((b) => b.hasAttribute('data-oc-force-disabled')),
+    '脚本禁用的按钮应带可回收标记',
+  );
+  assert.ok(
+    joins.every((b) => strokeColorOf(b.style.boxShadow) === 'red'),
+    `读不到 CPR 描边应恒为红边，实际：${joins.map((b) => strokeColorOf(b.style.boxShadow)).join(' | ')}`,
+  );
+  scenario.close();
+});
+
+test('Join 描边：黄区 <1天 与恰 2 天显示黄边（#f08c00），红 CPR 恒红边', async () => {
+  // green CPR + 恰 2 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
+  const exact2 = await loadStrokeScenario({ playerCPR: 75, idleDays: 2 });
+  assert.ok(exact2.strokes.length > 0, '应存在可加入的 Muscle #2 Join 按钮');
+  assert.ok(
+    exact2.strokes.every((c) => c === 'yellow'),
+    `恰 2 天空转 + green CPR 应显示黄边，实际：${exact2.strokes.join(' | ')}`,
+  );
+  exact2.close();
+
+  // yellow CPR + <1 天空转 → 黄边（1.6.12 中此场景无边框，属已确认变化）
+  const yellowShort = await loadStrokeScenario({ playerCPR: 65, idleDays: 0.5 });
+  assert.ok(
+    yellowShort.strokes.every((c) => c === 'yellow'),
+    `黄区且空转 <1天 应显示黄边，实际：${yellowShort.strokes.join(' | ')}`,
+  );
+  yellowShort.close();
+
+  // red CPR → 恒红边（描边独立于禁用状态）
+  const redAny = await loadStrokeScenario({ playerCPR: 50, idleDays: 0.5 });
+  assert.ok(
+    redAny.strokes.every((c) => c === 'red'),
+    `red CPR 应显示红边，实际：${redAny.strokes.join(' | ')}`,
+  );
+  redAny.close();
 });
