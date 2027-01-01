@@ -10,7 +10,7 @@ import {
   allSpawnNames,
   buildCatalog,
   collectPolicyOrphanNames,
-  countGroupMembers,
+  countGroupOcs,
   filterCatalog,
 } from '../policy-editor/catalog.mjs';
 
@@ -74,16 +74,15 @@ test('buildCatalog：按 spawn.name 分组，组与组内顺序遵循官方 API 
   assert.equal(catalog.byName.get('Root One').inSnapshot, true);
 });
 
-test('buildCatalog：spawn.name 缺失时归入未分类组，difficulty 缺失为 null', () => {
-  const snapshot = makeSnapshot([
-    { name: 'No Spawn', spawn: null, difficulty: undefined, labels: ['Muscle'] },
-    { name: 'Named', spawn: { level: 2, name: 'Σ' }, difficulty: 3, labels: ['Thief'] },
+test('buildCatalog：spawn / difficulty 字段类型异常按共享校验拒绝', () => {
+  const badSpawn = makeSnapshot([
+    { name: 'No Spawn', spawn: null, difficulty: 1, labels: ['Muscle'] },
   ]);
-  const catalog = buildCatalog(snapshot, {});
-  assert.deepEqual(allSpawnNames(catalog), [UNCLASSIFIED_GROUP, 'Σ']);
-  const entry = catalog.byName.get('No Spawn');
-  assert.equal(entry.difficulty, null);
-  assert.equal(entry.spawn, null);
+  assert.throws(() => buildCatalog(badSpawn, {}), /官方快照结构非法：OC "No Spawn" 的 spawn 字段类型异常/);
+  const badDifficulty = makeSnapshot([
+    { name: 'No Difficulty', spawn: { level: 1, name: 'λ' }, difficulty: undefined, labels: ['Muscle'] },
+  ]);
+  assert.throws(() => buildCatalog(badDifficulty, {}), /官方快照结构非法：OC "No Difficulty" 的 difficulty 字段类型异常/);
 });
 
 test('buildCatalog：策略孤儿引用归入末尾的未分类组并去重', () => {
@@ -122,16 +121,20 @@ test('buildCatalog：策略孤儿引用归入末尾的未分类组并去重', ()
   );
 });
 
-test('buildCatalog：孤儿与缺少 spawn 的官方 OC 合并进同一个未分类组（官方在前）', () => {
+test('buildCatalog：未分类组只含孤儿引用并排在官方分组之后', () => {
   const snapshot = makeSnapshot([
-    { name: 'No Spawn', spawn: null, labels: ['Muscle'] },
     { name: 'Named', spawn: { level: 2, name: 'Σ' }, labels: ['Thief'] },
   ]);
   const catalog = buildCatalog(snapshot, { CPRRange: { Ghost: {} } });
+  assert.deepEqual(allSpawnNames(catalog), ['Σ', UNCLASSIFIED_GROUP]);
   assert.deepEqual(
-    catalog.groupByName.get(UNCLASSIFIED_GROUP).units.map((unit) => unit.root),
-    ['No Spawn', 'Ghost'],
+    catalog.groupByName.get('Σ').units.map((unit) => unit.chain),
+    [['Named']],
   );
+  const ghost = catalog.groupByName.get(UNCLASSIFIED_GROUP);
+  assert.deepEqual(ghost.units.map((unit) => unit.root), ['Ghost']);
+  assert.equal(ghost.units[0].isOrphan, true);
+  assert.equal(ghost.level, null);
 });
 
 test('filterCatalog：spawn/name、difficulty、名称搜索与已设置/未设置筛选', () => {
@@ -168,7 +171,7 @@ test('filterCatalog：spawn/name、difficulty、名称搜索与已设置/未设�
   assert.deepEqual(filterCatalog(catalog, { spawnName: 'λ', query: 'sigma' }), []);
 });
 
-test('countGroupMembers / allDifficulties：组头计数与难度排序', () => {
+test('countGroupOcs / allDifficulties：组头计数与难度排序', () => {
   const snapshot = makeSnapshot([
     { name: 'A', spawn: { level: 1, name: 'λ' }, difficulty: 2, labels: ['Muscle'] },
     { name: 'B', spawn: { level: 1, name: 'λ' }, difficulty: 10, prerequisite: 'A', labels: ['Driver'] },
@@ -176,7 +179,7 @@ test('countGroupMembers / allDifficulties：组头计数与难度排序', () => 
   ]);
   const catalog = buildCatalog(snapshot, {});
   const lambda = catalog.groups[0];
-  assert.deepEqual(countGroupMembers(lambda, (name) => name === 'B'), { total: 2, selected: 1 });
+  assert.deepEqual(countGroupOcs(lambda, (name) => name === 'B'), { total: 2, selected: 1 });
   assert.deepEqual(allDifficulties(catalog), ['1', '2', '10']);
 });
 

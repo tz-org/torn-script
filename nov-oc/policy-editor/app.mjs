@@ -8,7 +8,7 @@ import {
   allDifficulties,
   allSpawnNames,
   buildCatalog,
-  countGroupMembers,
+  countGroupOcs,
   filterCatalog,
 } from './catalog.mjs';
 import {
@@ -283,7 +283,7 @@ function ocItemTitle(entry) {
 /* ---------- 侧栏分组与链条 ---------- */
 
 function groupHeadHtml(group, collapsed, isSet, selectedLabel) {
-  const counts = countGroupMembers(group, isSet);
+  const counts = countGroupOcs(group, isSet);
   const isUnclassified = group.name === UNCLASSIFIED_GROUP;
   const title = isUnclassified ? '未分类' : `spawn ${group.name}`;
   return (

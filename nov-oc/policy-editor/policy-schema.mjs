@@ -16,7 +16,6 @@
 //     slotNumber 是 position_info.id（P1…Pn）的数值编号，供生成器等消费点显式排序。
 //     字段类型校验覆盖 difficulty、spawn(name/level)、prerequisite、description、scope(cost/return)
 //     以及岗位 name、position_info.number、required_item(id/name/is_used)，生成器、页面基线与刷新共用同一标准。
-//     options.checkFieldTypes=false 仅用于编辑器目录等已通过严格校验后的防御性解析场景。
 //   - validatePolicy(policy, snapshotOrOcs) 校验人工策略；第二个参数可以是官方快照原始响应，
 //     也可以是 validateSnapshot() 返回的 `ocs`；返回归一化后的 `policy`（无错误时非 null）。
 
@@ -240,14 +239,12 @@ function validateSnapshotFieldTypes(oc, ocPath, name, errors) {
  * 收集全部可继续检查的错误（非首错即停），errors[0] 与生成器既有报错顺序一致。
  *
  * @param {object} snapshot
- * @param {{ checkFieldTypes?: boolean }} [options]
  * @returns {{ errors: Array<{code:string,path:string,message:string}>, warnings: Array, ocs: Array }}
  */
-export function validateSnapshot(snapshot, options = {}) {
+export function validateSnapshot(snapshot) {
   const errors = [];
   const warnings = [];
   const ocs = [];
-  const checkFieldTypes = !options || options.checkFieldTypes !== false;
 
   if (!isPlainObject(snapshot)) {
     errors.push(issue('snapshot.not_object', 'snapshot', '官方快照结构非法：顶层不是对象'));
@@ -387,7 +384,7 @@ export function validateSnapshot(snapshot, options = {}) {
       slots.push({ id, slotNumber: slotNumberValue, label, normLabel });
     });
 
-    if (checkFieldTypes) validateSnapshotFieldTypes(oc, ocPath, name, errors);
+    validateSnapshotFieldTypes(oc, ocPath, name, errors);
 
     if (slotsValid) {
       // 保持 Torn API 原始岗位数组顺序；需要按槽位编号排序的消费点自行基于 slotNumber 排序。

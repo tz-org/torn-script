@@ -60,8 +60,7 @@ export function collectPolicyOrphanNames(policy, officialNames) {
  * 快照结构非法时抛出首个校验错误（调用方应先保证快照已通过校验）。
  */
 export function buildCatalog(snapshot, policy = null) {
-  // 目录是已通过严格快照校验后的防御性解析：允许旧数据缺少 difficulty/spawn 并归入未分类组。
-  const validation = validateSnapshot(snapshot, { checkFieldTypes: false });
+  const validation = validateSnapshot(snapshot);
   if (validation.errors.length > 0) {
     throw new Error(validation.errors[0].message);
   }
@@ -232,8 +231,8 @@ export function filterCatalog(catalog, filters = {}) {
   return result;
 }
 
-/** 统计分组内 OC 总数与命中 isSet 的数量（用于组头计数）。 */
-export function countGroupMembers(group, isSet) {
+/** 统计分组内链式OC 总数与命中 isSet 的数量（用于组头计数）。 */
+export function countGroupOcs(group, isSet) {
   let total = 0;
   let selected = 0;
   for (const unit of group.units) {
