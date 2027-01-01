@@ -84,7 +84,8 @@ function compareStrings(a, b) {
  *   [{ name, norm, slots: [{ id, slotNumber, label, normLabel }] }]。
  * 共享归一化保留 Torn API 原始岗位顺序，生成器在此显式按槽位编号（slotNumber）升序排序，
  * 保证数据制品输出稳定且与既有 data.json 逐字节一致。
- * 失败语义与共享模块 errors[0] 保持一致（失败即停）。
+ * 失败语义与共享模块 errors[0] 保持一致（失败即停）；共享快照校验同时覆盖
+ * difficulty / spawn / prerequisite / 岗位等关键字段类型，与页面基线、Torn 刷新共用同一标准。
  */
 function parseSnapshot(snapshot) {
   const { errors, ocs } = validateSnapshot(snapshot);

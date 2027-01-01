@@ -16,6 +16,7 @@ import {
   snapshotDiffSummary,
   validateTornResponse,
 } from '../policy-editor/refresh.mjs';
+import { validateSnapshot } from '../policy-editor/policy-schema.mjs';
 import {
   applySnapshot,
   createEditorState,
@@ -246,6 +247,13 @@ test('validateTornResponse：字段类型异常逐项报可读中文错误', () 
       pattern: /scope\.cost/,
     },
     {
+      name: 'scope.return 非数字',
+      mutate: (oc) => {
+        oc.scope.return = '2';
+      },
+      pattern: /scope\.return/,
+    },
+    {
       name: 'slot.name 非字符串',
       mutate: (oc) => {
         oc.slots[0].name = 42;
@@ -301,6 +309,23 @@ test('validateTornResponse：字段类型异常逐项报可读中文错误', () 
 
   // prerequisite 为空串或 null 均视为无前置，合法
   assert.deepEqual(validateTornResponse(makeSnapshot([makeOc('A', { prerequisite: '' })])).errors, []);
+});
+
+test('validateTornResponse：字段类型异常复用共享快照校验标准（同一条 issue 文案）', () => {
+  const raw = makeSnapshot([makeOc('Alpha')]);
+  raw.organizedcrimes[0].difficulty = '2';
+  raw.organizedcrimes[0].spawn = { level: '1', name: '' };
+  raw.organizedcrimes[0].slots[0].position_info.number = '1';
+  raw.organizedcrimes[0].slots[0].required_item = { id: '7', name: 7, is_used: 'no' };
+
+  const shared = validateSnapshot(raw);
+  assert.ok(shared.errors.length >= 5);
+  const result = validateTornResponse(raw);
+  assert.equal(result.snapshot, null);
+  assert.deepEqual(
+    result.errors,
+    Array.from(new Set(shared.errors.map((item) => item.message))),
+  );
 });
 
 test('requestTornSnapshot：空 key 不发请求并提示重填', async () => {

@@ -60,7 +60,8 @@ export function collectPolicyOrphanNames(policy, officialNames) {
  * 快照结构非法时抛出首个校验错误（调用方应先保证快照已通过校验）。
  */
 export function buildCatalog(snapshot, policy = null) {
-  const validation = validateSnapshot(snapshot);
+  // 目录是已通过严格快照校验后的防御性解析：允许旧数据缺少 difficulty/spawn 并归入未分类组。
+  const validation = validateSnapshot(snapshot, { checkFieldTypes: false });
   if (validation.errors.length > 0) {
     throw new Error(validation.errors[0].message);
   }
