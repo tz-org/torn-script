@@ -37,7 +37,9 @@
 │   ├── tools/                       ← 用户脚本构建器与数据生成器
 │   ├── tests/                       ← 离线回归测试
 │   └── nov-oc.user.js               ← 构建产物
-└── .github/workflows/nov-oc-ci.yml   ← 唯一根目录例外
+└── .github/workflows/
+    ├── nov-oc-ci.yml                ← CI（nov-oc tests；根目录例外）
+    └── nov-oc-pages.yml             ← 策略编辑器 Pages 部署（根目录例外）
 ```
 
 不设仓库级的 `GLOSSARY-MAP.md`；其他项目加入时各自建立自己的 `AGENTS.md`、`docs/GLOSSARY.md`、`docs/adr/` 与 `docs/agents/`。

@@ -10,9 +10,9 @@
 - [ADR-0004](adr/0004-remove-manager-mode.md)：管理员模式与 `MANAGER_CARE` 全链路移除，数据制品由五张表变四张表。
 - [ADR-0005](adr/0005-policy-editor-static-pages.md)：`policy.json` 改由静态网页 **策略编辑器**（GitHub Pages，零 GitHub 凭证）编辑并导出 **待提交文件**；维护者本地跑生成器，把 `policy.json`、官方快照与 `data.json` 放进同一临时分支 PR 合入；PR 上保留只读在线 `--check`，仓库零 secret。
 
-## 当前状态（P1–P6 随 release PR #13 合入 `main` 为 1.6.12；规则重构 #14 在 `dev` 完成并升至 1.6.13，待发 `dev → main` release PR）
+## 当前状态（P1–P6 随 release PR #13 合入 `main` 为 1.6.12；规则重构 #14 随 release PR #23 合入 `main` 升至 1.6.13；策略编辑器 T1–T5 随 release PR #31 合入 `main` 并部署 Pages；T6 文档与验证随 T6 PR 合入）
 
-- 生产脚本：`nov-oc/nov-oc.user.js`，`dev` 为 1.6.13（`main` 仍为 1.6.12，待 release PR 合入），读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
+- 生产脚本：`nov-oc/nov-oc.user.js`，`main` 与 `dev` 均为 1.6.13（1.6.12 已由 release PR #23 升版），读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
 - 数据管线已落地：人工策略 `nov-oc/data/policy.json`（三张策略表，`MANAGER_CARE` 已随 #20 按 ADR-0004 移除）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
 - 离线测试（不联网）位于 `nov-oc/tests/`，`cd nov-oc && npm ci && npm test` 全绿（共 250 条：56 条 jsdom 整页回归 + 34 条纯规则单测 + 18 条排序纯函数单测 + 50 条生成器测试 + 12 条构建测试 + 14 条共享校验单测 + 4 条真实数据一致性测试 + 7 条编辑器目录纯逻辑单测 + 9 条编辑器基线加载/权重单测 + 15 条编辑器编辑纯逻辑单测 + 12 条编辑器导出纯逻辑单测 + 19 条编辑器刷新纯逻辑单测；`npm test` 先跑 `build-userscript.mjs --check` 校验产物与 `src/` 同步）。
@@ -28,8 +28,9 @@
 - **策略编辑器 T2 #26 已落地（2027-01-01）**：新增只读浏览静态页 `nov-oc/policy-editor/`（`index.html` + `styles.css` + 浏览器原生 ESM 的 `app.mjs`，零构建、零运行时依赖、无外部 CDN/字体、无任何 GitHub 凭据/API/写仓库逻辑，资源相对路径）；从 `main` 的 raw 地址读取 `policy.json`、`torn-organizedcrimes.json` 与 `data.json`（仅取 `INFLUENCE` 展示权重，`cache: no-store`），基线经共享校验模块校验；策略/快照加载、解析或快照结构失败时显示错误与重试且不显示策略内容，仅权重失败时显示提示并降级权重为 `—`；侧栏按官方 `spawn.name` 分组且顺序遵循官方 API 数组顺序、OC 名前仅 difficulty 徽标、前置链条整链归链首分组并带链条块/子节点缩进/链条导航、策略孤儿引用归入「未分类」组；提供 spawn/name 与 difficulty 下拉、名称搜索、全部/已设置/未设置切换（三个页签均有）、组头折叠状态按 spawn 组名共享、点击 OC 保持左侧滚动；只读详情展示官方岗位列表、权重四舍五入与原始值悬停、前置链条导航、已设置/未设置状态与只读绿/黄区间条；不包含原型演示参数/模拟差异/演示控件，不含编辑、导出与 Torn 刷新（留给 T3–T5）；新增 `.github/workflows/nov-oc-pages.yml`（`main` 上编辑器目录或工作流文件变化及手动触发，权限 `contents: read` / `pages: write` / `id-token: write`，发布 `nov-oc/policy-editor/`）。新增 16 条离线单测（7 条目录纯逻辑 + 9 条基线加载/权重，共 204 条全绿）；无头浏览器冒烟（本地基线）核对布局、筛选、折叠共享、滚动保持、链条导航、孤儿归类、错误与权重降级。
 - **策略编辑器 T3 #27 已落地（2027-01-01）**：新增编辑纯逻辑模块 `policy-editor/editor.mjs`（编辑态与基线独立；`CPRRange` 未设置不自动补全，显式添加按官方全部岗位预填绿 65–100 / 黄 0–0；支持移除单个岗位区间、移除整个 OC 设置、显式添加官方未设置岗位；两张名单只能从当前快照标准 OC 名切换，新增项按官方顺序追加、已有条目保持顺序；共享校验结构性错误与失效引用入阻断原因，语义警告不阻断；失效引用检查、策略差异计数、内容签名与导出状态、快照刷新标记与还原）；`app.mjs` 升级为三张表可视化编辑（顶部汇总改动状态与未导出改动数、阻断原因横幅、不阻断语义警告、放弃全部改动恢复 `main` 基线、快照已刷新时显示「还原快照」；岗位行四输入无步进按钮、实时绿/黄色条绿在上层、权重四舍五入悬停原始值、就地错误/警告；名单失效项单独分组并阻断）；新增 15 条编辑纯逻辑单测（`tests/policy-editor-editor.test.mjs`，共 219 条全绿）；无头 Chromium 冒烟核对添加/移除/输入校验/名单切换/阻断展示/失效引用修正与放弃改动。导出下载留给 T4，Torn 刷新留给 T5。
 - **策略编辑器 T4 #28 已落地（2027-01-01）**：新增导出纯逻辑模块 `policy-editor/export.mjs`（`buildPendingFile` 固定结构 `formatVersion: 1` / `exportedAt` ISO 8601 UTC / 三表 `policy`，仅 `snapshotRefreshed` 时附完整官方原始 `snapshot`，丢弃 key 与运行态字段；`orderPolicyForExport` 固定表顺序、已有条目保持基线加载顺序、新增 OC/岗位按官方快照顺序追加；`serializePendingFile` 2 空格缩进、LF、末尾换行；`pendingFileName` 输出 `nov-oc-policy-change-<UTC YYYYMMDD-HHmmss>.json`；`computeExportVisualDiff` 生成受影响 CPR OC 的可视化差异结构；`diffPolicyJson` 生成带上下文折叠的 policy.json 行级差异）；`app.mjs` 新增宽约 1160px 的导出确认弹窗（遮罩整体滚动、标题栏与底部按钮 sticky、不设低矮高度限制），以卡片展示新增/移除/修改 OC、改值岗位「原/新」两条 0–100 区间条与绿/黄数值（仅改动色值高亮）、新增/移除岗位区间、名单绿色 `+` / 红色 `−` chips、顶部改动计数概览；原始 JSON 差异收进可折叠区域；阻断时展示全部具体原因并禁用确认按钮，取消关闭保留编辑状态；确认后下载待提交文件、状态变为「已导出 · 等待提交」，后续编辑签名变化恢复「未导出改动 N 处」；新增 12 条导出纯逻辑单测（`tests/policy-editor-export.test.mjs`，共 231 条全绿）；无头 Edge 冒烟（离线基线）核对弹窗宽/滚动/sticky/视觉卡片/原新区间条高亮/名单 chips/原始差异折叠/取消保留/下载文件名与结构/导出状态/阻断禁用/后续编辑恢复及「新增岗位区间」卡片。Torn 刷新留给 T5。
-- **策略编辑器 T5 #29 已落地（2027-01-01）**：新增刷新纯逻辑模块 `policy-editor/refresh.mjs`（`buildTornSnapshotUrl` 对 key 做 `encodeURIComponent` 并固定 `comment=nov-oc-policy-editor`；`requestTornSnapshot` 20 秒超时 + 外部取消信号，单次结构化结果与全中文可读错误，覆盖空 key、Torn `error` 对象 code 2（key 无效或权限不足）/code 5（限流）/其它 code、非 2xx、非 JSON、缺少或为空 `organizedcrimes`、重复 OC 名、缺少 `name`/`slots`/`position_info.label`、字段类型异常、网络失败与超时，错误信息与结果均不包含 key；`validateTornResponse` 额外校验 description/scope/岗位 name/position_info.number/required_item 等字段类型，通过时返回完整原始响应深拷贝不裁剪字段；`computeSnapshotDiff` 计算新增/删除 OC（difficulty、spawn、岗位列表）、变更 OC 的 difficulty/spawn/前置、岗位改名/新增/移除/顺序变化、顶层 OC 顺序变化与未变化 OC 数；`checkCandidateSnapshotReferences` 输出候选快照下策略失效引用清单）；`app.mjs` 新增顶栏「刷新官方快照」入口与刷新弹窗（输入/加载/错误/无差异/差异应用：key 只存在输入框与请求闭包，提交后立即清空输入框，关闭/成功/应用后无残留，不写 localStorage/sessionStorage、不写入待提交文件、不打印日志；加载态移除输入框与拉取按钮保证同一时间只允许一个请求，关闭时中止请求并按请求序号忽略过期响应；无差异只提示一致且无可应用状态、不修改快照；有差异宽弹窗以卡片展示快照可视化差异并展示策略失效引用清单，取消不修改、点击「应用新快照」才替换编辑态快照并计入脏状态）；导出弹窗改为展示应用后的快照可视化差异卡片；新增 19 条刷新纯逻辑单测（`tests/policy-editor-refresh.test.mjs`，共 250 条全绿）；无头 Edge 冒烟核对空 key/Torn code 2/网络失败/加载中关闭与过期响应忽略/无差异/差异卡片与失效引用/取消/应用/导出待提交文件 `snapshot` 字段为完整原始响应且无 key/「还原快照」恢复 main 基线全流程。T6 文档收口与端到端验证（#30）待实施。
-- **策略编辑器方案已定稿（2027-01-01）**：决策落盘于 ADR-0005 与 GLOSSARY（策略编辑器、待提交文件）；仓库 Pages 已开启且 Source 为 GitHub Actions。UI 原型（`scratch/policy-editor-prototype/`，throwaway 不提交）已完成 4 轮迭代并经确认；spec 已发布 [#24](https://github.com/tz-org/torn-script/issues/24)（`ready-for-agent`）；T1 #25、T2 #26、T3 #27、T4 #28、T5 #29 已落地，T6 待实施；Pages 部署工作流已随 #26 入仓，合并后核对站点可访问。
+- **策略编辑器 T5 #29 已落地（2027-01-01）**：新增刷新纯逻辑模块 `policy-editor/refresh.mjs`（`buildTornSnapshotUrl` 对 key 做 `encodeURIComponent` 并固定 `comment=nov-oc-policy-editor`；`requestTornSnapshot` 20 秒超时 + 外部取消信号，单次结构化结果与全中文可读错误，覆盖空 key、Torn `error` 对象 code 2（key 无效或权限不足）/code 5（限流）/其它 code、非 2xx、非 JSON、缺少或为空 `organizedcrimes`、重复 OC 名、缺少 `name`/`slots`/`position_info.label`、字段类型异常、网络失败与超时，错误信息与结果均不包含 key；`validateTornResponse` 额外校验 description/scope/岗位 name/position_info.number/required_item 等字段类型，通过时返回完整原始响应深拷贝不裁剪字段；`computeSnapshotDiff` 计算新增/删除 OC（difficulty、spawn、岗位列表）、变更 OC 的 difficulty/spawn/前置、岗位改名/新增/移除/顺序变化、顶层 OC 顺序变化与未变化 OC 数；`checkCandidateSnapshotReferences` 输出候选快照下策略失效引用清单）；`app.mjs` 新增顶栏「刷新官方快照」入口与刷新弹窗（输入/加载/错误/无差异/差异应用：key 只存在输入框与请求闭包，提交后立即清空输入框，关闭/成功/应用后无残留，不写 localStorage/sessionStorage、不写入待提交文件、不打印日志；加载态移除输入框与拉取按钮保证同一时间只允许一个请求，关闭时中止请求并按请求序号忽略过期响应；无差异只提示一致且无可应用状态、不修改快照；有差异宽弹窗以卡片展示快照可视化差异并展示策略失效引用清单，取消不修改、点击「应用新快照」才替换编辑态快照并计入脏状态）；导出弹窗改为展示应用后的快照可视化差异卡片；新增 19 条刷新纯逻辑单测（`tests/policy-editor-refresh.test.mjs`，共 250 条全绿）；无头 Edge 冒烟核对空 key/Torn code 2/网络失败/加载中关闭与过期响应忽略/无差异/差异卡片与失效引用/取消/应用/导出待提交文件 `snapshot` 字段为完整原始响应且无 key/「还原快照」恢复 main 基线全流程。T6 文档收口与端到端验证（#30）随后完成（见下条）。
+- **策略编辑器 T6 #30 已落地（2027-01-01）**：文档收口完成——`README.md` 写明编辑器地址 `https://tz-org.github.io/torn-script/`、三张表的编辑/刷新/导出能力与「管理员导出待提交文件 → 维护者应用 → `node tools/build-data.mjs` → 临时分支 `policy-update-<UTC时间戳>` PR 到 `main`」协作流程；`GLOSSARY.md`（策略编辑器、待提交文件）与 `docs/adr/0005-policy-editor-static-pages.md` 实现备注同步为最终实现（文件分层、基线 raw 地址、编辑/校验口径、Torn 刷新契约、待提交文件格式、Pages/CI 配置），`docs/agents/domain.md` 目录树补上 Pages 工作流。T1–T5 随 release PR #31 合入 `main`（merge commit `0f80123`）；`nov-oc pages` 工作流 `deploy policy editor` 成功，`https://tz-org.github.io/torn-script/` 返回 HTTP 200，无头 Edge 核对线上页面从 `main` raw 成功读取 `policy.json`、`torn-organizedcrimes.json`、`data.json`（均 HTTP 200），展示 36 个 OC / 161 个官方岗位与 `Ship Happens` 黄区下限 65 等当前策略值。端到端演练：从线上页面把 `Blast from the Past` 加入不参与名单并导出 `nov-oc-policy-change-20270101-150024.json` → 应用到临时分支 `policy-update-20270101-150024` → `node tools/build-data.mjs` 重新生成 `data.json`（diff 仅 `policy.json`/`data.json` 的 `OC_NOT_DO`）→ 本地 `npm test`（250/250）与 `node tools/build-data.mjs --check` 通过 → 演练 PR #32 的 `nov-oc tests`（含只读在线 `--check`）成功 → 按维护者确认关闭 PR 并删除临时分支，`main` 未留下演练数据变更；仓库 Actions secret 数为 0，演练物料仅在忽略的 `scratch/`，不入库。
+- **策略编辑器方案已定稿（2027-01-01）**：决策落盘于 ADR-0005 与 GLOSSARY（策略编辑器、待提交文件）；仓库 Pages 已开启且 Source 为 GitHub Actions。UI 原型（`scratch/policy-editor-prototype/`，throwaway 不提交）已完成 4 轮迭代并经确认；spec 已发布 [#24](https://github.com/tz-org/torn-script/issues/24)（`ready-for-agent`）；T1 #25、T2 #26、T3 #27、T4 #28、T5 #29、T6 #30 全部落地；Pages 部署工作流已随 #26 入仓并已部署核对站点可访问。
 
 ## 执行清单
 
@@ -49,7 +50,7 @@
 - [x] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定、脚本表注册改四张表、移除脚本侧管理员模式残留（已随 #19 完成）；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`（已随 #20 完成）；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
 - [x] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景（已完成，见 #21）
 
-## 策略编辑器执行清单（grilling 已定稿，T1–T5 已完成）
+## 策略编辑器执行清单（grilling 已定稿，T1–T6 全部完成）
 
 - [x] 决策落盘：ADR-0005、GLOSSARY（策略编辑器 / 待提交文件）、STATE/README 同步
 - [x] UI 原型（throwaway，4 轮迭代并确认：A 双栏、权重/无步进输入/绿黄色条、spawn 分组 + 难度徽标 + 前置链条 + 官方顺序、组折叠与滚动保持、可视化 diff 大弹窗、真实 Torn 拉取与模拟差异入口）
@@ -60,14 +61,15 @@
 - [x] T3 #27：三张策略表可视化编辑与校验
 - [x] T4 #28：可视化导出确认与待提交文件
 - [x] T5 #29：Torn API key 刷新官方快照
-- [ ] T6 #30：文档收口与端到端验证
-- [ ] `nov-oc/policy-editor/` 静态页面、共享校验模块、待提交文件导出（共享校验模块已随 #25 落地、只读页面已随 #26 落地、三表编辑与校验已随 #27 落地、可视化导出确认与待提交文件已随 #28 落地、Torn 刷新与含快照待提交已随 #29 落地）
-- [x] `.github/workflows/nov-oc-pages.yml` 部署工作流随 #26 入仓（Pages 可用性待合并后在 `https://tz-org.github.io/torn-script/` 核对）
+- [x] T6 #30：文档收口与端到端验证
+- [x] `nov-oc/policy-editor/` 静态页面、共享校验模块、待提交文件导出（#25 共享校验、#26 只读页面与 Pages、#27 三表编辑与校验、#28 可视化导出与待提交文件、#29 Torn 刷新、#30 文档收口与端到端演练全部落地）
+- [x] `.github/workflows/nov-oc-pages.yml` 部署工作流随 #26 入仓（2027-01-01 已部署成功，`https://tz-org.github.io/torn-script/` 可访问并从 `main` 正确加载数据）
 - [x] 离线一致性测试与 PR 只读在线 `--check` 校验
-- [ ] 端到端验证：待提交文件 → 本地生成器 → 临时分支 PR → `nov-oc tests` → 合并
+- [x] 端到端验证：待提交文件 → 本地生成器 → 临时分支 PR → `nov-oc tests` → 清理（2027-01-01 演练 PR #32 通过后按维护者确认关闭并删除临时分支，未合并数据变更）
 
 ## 已知缺口
 
 - `Caught in the Crossfire` 官方已有、TornProbability 暂无权重：生成后为 5 个岗位 0 占位，等上游补齐。
 - TornProbability 无 SLA，生成器校验失败必须不发布。
 - jsDelivr `@main` 缓存可能导致数据合并后最长约 12 小时才生效。
+- 策略编辑器只读加载 `main`、无实时协作；不同管理员各自导出时后提交者会整包覆盖前者，应用待提交文件前须以最新 `main` 重新校验。
