@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         托恩帮派犯罪简化显示 - Nov专供
 // @namespace    http://tampermonkey.net/
-// @version      1.6.12
+// @version      1.6.13
 // @description  优化 Torn 派系犯罪卡片的显示效果，替换为简洁单行信息，并新增排序与Join按钮屏蔽功能
 // @author       htys Ziyee(Deepseek|Minimax)
 // @match        https://www.torn.com/factions.php?step=your*
