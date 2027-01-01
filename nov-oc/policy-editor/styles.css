@@ -285,6 +285,11 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .modal .blocked-list{max-height:none}
 .confirm-note{display:flex;gap:8px;align-items:flex-start;background:rgba(77,141,255,.07);border:1px solid rgba(77,141,255,.26);border-radius:8px;padding:8px 10px;font-size:12px;color:#cfd9e7}
 .confirm-note b{color:#e8eef6}
+.field-box{display:flex;flex-direction:column;gap:6px}
+.field-box label{font-size:12px;color:var(--muted)}
+.field-box input[type=password]{width:100%;background:#0e141c;border:1px solid var(--line2);border-radius:8px;padding:9px 11px;font-size:13px;font-family:var(--mono);letter-spacing:.2px}
+.field-box input[type=password]:focus{outline:2px solid rgba(77,141,255,.55);outline-offset:1px;border-color:var(--blue)}
+.field-box .tiny{line-height:1.55}
 .diff-view{background:#0a0e13;border:1px solid var(--line);border-radius:8px;font-family:var(--mono);font-size:12px;line-height:1.55;padding:6px 0}
 .diff-line{display:flex;gap:8px;padding:0 10px;white-space:pre-wrap;word-break:break-all}
 .diff-line .sign{flex:none;width:12px;color:var(--muted2);user-select:none}
@@ -338,6 +343,14 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .vd-chip.add::before{content:"+";font-weight:700}
 .vd-chip.del{color:#ffc9cb;border-color:rgba(229,72,77,.4);background:var(--red-soft);text-decoration:line-through;text-decoration-color:rgba(255,201,203,.55)}
 .vd-chip.del::before{content:"−";font-weight:700;text-decoration:none;display:inline-block}
+.vd-chip.rename{color:#cfe0ff;border-color:rgba(77,141,255,.4);background:var(--blue-soft)}
+.vd-chip .arrow{color:#8fa9d6;margin:0 2px}
+.vd-change-line{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:start;font-size:12px}
+.vd-change-key{color:var(--muted);font-size:11.5px;padding-top:2px}
+.vd-change-val{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#dbe5f2;min-width:0}
+.vd-change-val s{color:#ff9a9d;text-decoration-color:rgba(255,154,157,.6)}
+.vd-change-val b{color:#eef3fa;font-weight:650}
+.vd-same{font-size:11.5px;color:var(--muted2);padding:2px}
 .vd-listrows{display:flex;flex-direction:column;gap:6px}
 .vd-listrow{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#101720}
 .vd-listlabel{font-size:12px;color:#dbe5f2;min-width:76px;flex:none;font-weight:600}

@@ -13,6 +13,7 @@ import {
 import {
   addOcCpr,
   addSlotRange,
+  applySnapshot,
   checkPolicyReferences,
   computeChangeSummary,
   createEditorState,
@@ -36,6 +37,14 @@ import {
   pendingFileName,
   serializePendingFile,
 } from './export.mjs';
+import {
+  TORN_API_COMMENT,
+  TORN_API_URL,
+  checkCandidateSnapshotReferences,
+  computeSnapshotDiff,
+  requestTornSnapshot,
+  snapshotDiffSummary,
+} from './refresh.mjs';
 import { formatWeight, getWeight } from './weights.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
@@ -51,6 +60,10 @@ const state = {
   collapsedGroups: Object.create(null),
   modal: null,
 };
+
+// Torn 刷新请求态：只保存进行中的请求控制与序号，绝不保存 API key。
+let activeRefresh = null;
+let refreshRequestSeq = 0;
 
 function esc(value) {
   return String(value)
@@ -888,6 +901,170 @@ function exportCountsText(counts) {
   return parts.join(' · ') || '未改动';
 }
 
+function spawnLabel(spawn) {
+  if (!spawn) return '—';
+  const name = spawn.name === null || spawn.name === undefined ? '?' : spawn.name;
+  const level = spawn.level === null || spawn.level === undefined ? '?' : spawn.level;
+  return `${name}/${level}`;
+}
+
+function snapshotSlotChipsHtml(slots, cls) {
+  if (!Array.isArray(slots) || slots.length === 0) return '<span class="vd-rng">无岗位</span>';
+  return `<div class="vd-chips">${slots
+    .map((label) => `<span class="vd-chip ${cls}">${esc(label)}</span>`)
+    .join('')}</div>`;
+}
+
+function changeArrowHtml(fromText, toText) {
+  return `<s>${esc(fromText)}</s> → <b>${esc(toText)}</b>`;
+}
+
+function snapshotChangeLineHtml(key, valueHtml) {
+  return `<div class="vd-change-line"><span class="vd-change-key">${esc(key)}</span><div class="vd-change-val">${valueHtml}</div></div>`;
+}
+
+function snapshotChangeBodyHtml(item) {
+  const lines = [];
+  if (item.difficultyChange) {
+    lines.push(
+      snapshotChangeLineHtml(
+        'difficulty',
+        changeArrowHtml(
+          formatNumberText(item.difficultyChange.from),
+          formatNumberText(item.difficultyChange.to),
+        ),
+      ),
+    );
+  }
+  if (item.spawnChange) {
+    lines.push(
+      snapshotChangeLineHtml(
+        'spawn',
+        changeArrowHtml(spawnLabel(item.spawnChange.from), spawnLabel(item.spawnChange.to)),
+      ),
+    );
+  }
+  if (item.prereqChange) {
+    lines.push(
+      snapshotChangeLineHtml(
+        '前置',
+        changeArrowHtml(item.prereqChange.from || '无', item.prereqChange.to || '无'),
+      ),
+    );
+  }
+  if (item.renamed.length > 0) {
+    lines.push(
+      snapshotChangeLineHtml(
+        '岗位改名',
+        `<div class="vd-chips">${item.renamed
+          .map(
+            (rename) =>
+              `<span class="vd-chip rename">${esc(rename.from)} <span class="arrow">→</span> ${esc(
+                rename.to,
+              )}</span>`,
+          )
+          .join('')}</div>`,
+      ),
+    );
+  }
+  if (item.slotsAdded.length > 0) {
+    lines.push(snapshotChangeLineHtml('新增岗位', snapshotSlotChipsHtml(item.slotsAdded, 'add')));
+  }
+  if (item.slotsRemoved.length > 0) {
+    lines.push(snapshotChangeLineHtml('移除岗位', snapshotSlotChipsHtml(item.slotsRemoved, 'del')));
+  }
+  if (item.reorder) {
+    lines.push(snapshotChangeLineHtml('岗位顺序', '官方岗位顺序有调整'));
+  }
+  return lines.join('') || '<div class="vd-rng">无字段变化</div>';
+}
+
+function snapshotOcCardHtml(oc, kind, badgeText, bodyHtml, metaText) {
+  return (
+    `<div class="vd-card ${kind}" data-snapshot-card="${kind}">` +
+    '<div class="vd-card-head">' +
+    difficultyBadge(oc.difficulty, true) +
+    `<span class="vd-ocname">${esc(oc.name)}</span>` +
+    `<span class="vd-badge ${kind}">${esc(badgeText)}</span>` +
+    (metaText ? `<span class="vd-card-meta">${esc(metaText)}</span>` : '') +
+    '</div>' +
+    `<div class="vd-card-body">${bodyHtml}</div>` +
+    '</div>'
+  );
+}
+
+function snapshotOcMetaText(oc) {
+  return `spawn ${spawnLabel(oc.spawn)} · difficulty ${formatNumberText(oc.difficulty)}`;
+}
+
+function renderSnapshotDiffHtml(diff) {
+  if (!diff || !diff.hasChanges) return '<div class="vd-empty">快照内容无变化</div>';
+  let html = '<div class="vd-cards">';
+  for (const oc of diff.added) {
+    html += snapshotOcCardHtml(
+      oc,
+      'add',
+      '新增 OC',
+      snapshotSlotChipsHtml(oc.slots, 'add'),
+      snapshotOcMetaText(oc),
+    );
+  }
+  for (const item of diff.changed) {
+    html += snapshotOcCardHtml(
+      item,
+      'mod',
+      '变更',
+      snapshotChangeBodyHtml(item),
+      snapshotOcMetaText(item),
+    );
+  }
+  for (const oc of diff.removed) {
+    html += snapshotOcCardHtml(
+      oc,
+      'del',
+      '删除 OC',
+      snapshotSlotChipsHtml(oc.slots, 'del'),
+      snapshotOcMetaText(oc),
+    );
+  }
+  if (diff.order && diff.order.changed) {
+    const moves = diff.order.moves
+      .map(
+        (move) =>
+          `<span class="vd-chip rename">${esc(move.name)} <span class="arrow">${esc(
+            move.from,
+          )} → ${esc(move.to)}</span></span>`,
+      )
+      .join('');
+    html +=
+      '<div class="vd-card mod" data-snapshot-order-card>' +
+      '<div class="vd-card-head">' +
+      '<span class="vd-ocname">顶层 OC 顺序</span>' +
+      '<span class="vd-badge mod">顺序变化</span>' +
+      `<span class="vd-card-meta">${diff.order.moves.length} 个 OC 位置变化</span>` +
+      '</div>' +
+      `<div class="vd-card-body"><div class="vd-chips">${moves}</div></div>` +
+      '</div>';
+  }
+  html += '</div>';
+  html += `<div class="vd-same" data-snapshot-unchanged>其余 ${diff.unchangedCount} 个 OC 的名称、spawn、difficulty、前置与岗位均无变化</div>`;
+  return html;
+}
+
+function snapshotOverviewPillsHtml(diff) {
+  const out = [];
+  if (diff.counts.added > 0) out.push(`<span class="vd-pill add">新增 OC ${diff.counts.added}</span>`);
+  if (diff.counts.changed > 0) {
+    out.push(`<span class="vd-pill mod">变更 OC ${diff.counts.changed}</span>`);
+  }
+  if (diff.counts.removed > 0) {
+    out.push(`<span class="vd-pill del">删除 OC ${diff.counts.removed}</span>`);
+  }
+  if (diff.order.changed) out.push('<span class="vd-pill mod">顶层 OC 顺序变化</span>');
+  out.push(`<span class="vd-pill">未变化 OC ${diff.unchangedCount}</span>`);
+  return out.join('');
+}
+
 function renderExportModalHtml() {
   const validation = currentValidation();
   const blocked = validation.errors.length > 0;
@@ -896,6 +1073,9 @@ function renderExportModalHtml() {
   const visual = computeExportVisualDiff(state.editor.baselinePolicy, state.editor.policy);
   const raw = diffPolicyJson(state.editor.baselinePolicy, state.editor.policy);
   const snapshotChanged = state.editor.snapshotRefreshed;
+  const snapshotDiff = snapshotChanged
+    ? computeSnapshotDiff(state.editor.baselineSnapshot, state.editor.snapshot)
+    : null;
 
   const blockedBanner = blocked
     ? '<div class="banner bad modal-blocking" data-modal-blocking><b>无法导出：存在 ' +
@@ -913,8 +1093,13 @@ function renderExportModalHtml() {
         '</div>'
       : '';
   const snapshotSection = snapshotChanged
-    ? '<div class="vd-sec"><div class="vd-sec-head"><h4>官方快照（torn-organizedcrimes.json）</h4><span>已刷新并应用</span></div>' +
-      '<div class="vd-empty">待提交文件将包含完整的新官方快照（snapshot 字段，官方原始响应不裁剪）；快照差异已在刷新确认时展示。</div></div>'
+    ? '<div class="vd-sec" data-export-snapshot>' +
+      '<div class="vd-sec-head"><h4>官方快照（torn-organizedcrimes.json）</h4>' +
+      `<span>${esc(snapshotDiffSummary(snapshotDiff))}</span></div>` +
+      `<div class="vd-overview" data-snapshot-overview>${snapshotOverviewPillsHtml(snapshotDiff)}</div>` +
+      renderSnapshotDiffHtml(snapshotDiff) +
+      '<div class="confirm-note"><span>待提交文件将包含完整的新官方快照（snapshot 字段，官方原始响应不裁剪）；快照差异如上所示。</span></div>' +
+      '</div>'
     : '';
   const rawDetails =
     raw.adds > 0 || raw.dels > 0
@@ -962,14 +1147,105 @@ function renderExportModalHtml() {
   );
 }
 
+function refreshModalState(stage, patch = {}) {
+  return { type: 'refresh', stage, error: null, result: null, reqId: null, ...patch };
+}
+
+function renderRefreshModalHtml() {
+  const modal = state.modal;
+  const head =
+    '<div class="modal-head"><h2>从 Torn 刷新官方快照</h2>' +
+    '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>';
+  let body = '';
+  let foot = '';
+  let wide = '';
+
+  if (modal.stage === 'input') {
+    const errorBanner = modal.error
+      ? `<div class="banner bad" data-refresh-error>${esc(modal.error)}</div>`
+      : '';
+    body =
+      '<p class="muted">填入你自己的 Torn API key。网页会直接向 Torn 官方请求最新的官方快照；先展示差异，由你确认后才替换当前快照。</p>' +
+      '<div class="field-box">' +
+      '<label for="torn-key">Torn API key</label>' +
+      '<input id="torn-key" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 Torn API key" data-torn-key>' +
+      `<p class="tiny">请求 <code>GET ${esc(TORN_API_URL)}</code>（<code>comment=${esc(
+        TORN_API_COMMENT,
+      )}</code>），公共访问 key 即可、无需 Faction 权限；20 秒超时，同一时间只允许一个请求。Key 只存在于弹窗内存与本次输入框，关闭、成功或应用后清空，不写入浏览器存储、不写入待提交文件、不进入日志。</p>` +
+      '</div>' +
+      errorBanner;
+    foot =
+      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="button" data-action="refresh-run">拉取最新官方快照</button>';
+  } else if (modal.stage === 'loading') {
+    body = '<div class="loading" data-refresh-loading><span class="spinner"></span>正在向 Torn 请求最新官方快照…</div>';
+    foot = '<button class="btn ghost" type="button" data-action="close-modal">取消</button>';
+  } else if (modal.stage === 'error') {
+    body =
+      `<div class="banner bad" data-refresh-error>${esc(modal.error || '请求失败')}</div>` +
+      '<p class="muted">常见原因：key 填写错误或已删除、权限不足（需要公共访问权限）、请求过于频繁、当前网络无法访问 api.torn.com，或返回内容不符合官方快照结构。</p>';
+    foot =
+      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="button" data-action="refresh-back">返回重填</button>';
+  } else if (modal.stage === 'same') {
+    body =
+      `<div class="banner ok" data-refresh-same>与当前官方快照一致：${modal.ocCount} 个 OC、${modal.slotCount} 个岗位，无差异。</div>` +
+      '<p class="muted">不会产生可应用状态，当前快照保持不变。</p>';
+    foot = '<button class="btn primary" type="button" data-action="close-modal">关闭</button>';
+  } else if (modal.stage === 'diff' && modal.result) {
+    wide = ' wide';
+    const { diff, impact } = modal.result;
+    const impactHtml = impact.hasIssues
+      ? '<div class="banner warn" data-refresh-impact-warn><div>' +
+        `<b>当前策略在候选新快照下有 ${impact.issues.length} 处失效引用（应用后导出会被阻断，可在应用后编辑修正）：</b>` +
+        `<ul class="blocked-list">${impact.issues
+          .map((item) => `<li>${esc(item.message)}</li>`)
+          .join('')}</ul></div></div>`
+      : '<div class="banner ok" data-refresh-impact-ok>当前策略中的 OC 与岗位引用在候选新快照下全部有效。</div>';
+    body =
+      `<div class="vd-overview" data-refresh-overview>${snapshotOverviewPillsHtml(diff)}</div>` +
+      '<div class="vd-sec" data-refresh-diff>' +
+      '<div class="vd-sec-head"><h4>官方快照差异（候选 vs 当前快照）</h4>' +
+      `<span>${esc(snapshotDiffSummary(diff))}</span></div>` +
+      renderSnapshotDiffHtml(diff) +
+      '</div>' +
+      '<div class="vd-sec" data-refresh-impact>' +
+      '<div class="vd-sec-head"><h4>策略引用检查（按候选新快照）</h4>' +
+      `<span>${impact.hasIssues ? `${impact.issues.length} 处失效` : '全部有效'}</span></div>` +
+      impactHtml +
+      '</div>' +
+      '<div class="confirm-note"><span>点击「应用新快照」后会以候选快照替换当前编辑态快照并标记为快照已刷新，之后可继续编辑或「还原快照」；「取消」不会修改任何内容。待提交文件的 <b>snapshot</b> 字段将保存完整官方原始响应，不含 API key。</span></div>';
+    foot =
+      '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+      '<button class="btn primary" type="button" data-action="refresh-apply">应用新快照</button>';
+  }
+
+  return (
+    '<div class="modal-overlay" data-overlay="1">' +
+    `<div class="modal${wide}" role="dialog" aria-modal="true" aria-label="从 Torn 刷新官方快照">` +
+    head +
+    `<div class="modal-body">${body}</div>` +
+    `<div class="modal-foot">${foot}</div>` +
+    '</div></div>'
+  );
+}
+
 function renderModal() {
   const root = document.getElementById('modal-root');
   if (!root) return;
-  if (!state.modal || state.modal.type !== 'export') {
+  if (!state.modal) {
     root.innerHTML = '';
     return;
   }
-  root.innerHTML = renderExportModalHtml();
+  if (state.modal.type === 'export') {
+    root.innerHTML = renderExportModalHtml();
+    return;
+  }
+  if (state.modal.type === 'refresh') {
+    root.innerHTML = renderRefreshModalHtml();
+    return;
+  }
+  root.innerHTML = '';
 }
 
 function openExportModal() {
@@ -978,10 +1254,106 @@ function openExportModal() {
   renderModal();
 }
 
+function openRefreshModal() {
+  if (state.phase !== 'ready' || !state.editor) return;
+  state.modal = refreshModalState('input');
+  renderModal();
+  const input = document.getElementById('torn-key');
+  if (input) input.focus();
+}
+
 function closeModal() {
   if (!state.modal) return;
+  if (state.modal.type === 'refresh' && activeRefresh) {
+    activeRefresh.controller.abort();
+    activeRefresh = null;
+  }
   state.modal = null;
   renderModal();
+}
+
+function finishRefreshResult(snapshot, reqId) {
+  if (!state.modal || state.modal.type !== 'refresh' || state.modal.reqId !== reqId) return;
+  const diff = computeSnapshotDiff(state.editor.snapshot, snapshot);
+  if (!diff.hasChanges) {
+    state.modal = refreshModalState('same', {
+      ocCount: state.catalog.officialOcs.length,
+      slotCount: officialSlotCount(),
+    });
+    renderModal();
+    return;
+  }
+  const impact = checkCandidateSnapshotReferences(state.editor.policy, snapshot);
+  state.modal = refreshModalState('diff', { result: { snapshot, diff, impact } });
+  renderModal();
+}
+
+async function handleRefreshRun() {
+  if (!state.modal || state.modal.type !== 'refresh') return;
+  // 同一时间只允许一个请求
+  if (state.modal.stage === 'loading' || activeRefresh) return;
+  const input = document.getElementById('torn-key');
+  const key = input ? input.value.trim() : '';
+  if (!key) {
+    state.modal = refreshModalState('input', { error: '请先填入 Torn API key。' });
+    renderModal();
+    const nextInput = document.getElementById('torn-key');
+    if (nextInput) nextInput.focus();
+    return;
+  }
+  // key 不经 state 保存：从输入框读取后立即清空 DOM 输入，只保留在本次请求闭包内。
+  if (input) input.value = '';
+  refreshRequestSeq += 1;
+  const reqId = refreshRequestSeq;
+  const controller = new AbortController();
+  activeRefresh = { reqId, controller };
+  state.modal = refreshModalState('loading', { reqId });
+  renderModal();
+
+  const outcome = await requestTornSnapshot(key, { signal: controller.signal });
+  if (activeRefresh && activeRefresh.reqId === reqId) activeRefresh = null;
+  if (!state.modal || state.modal.type !== 'refresh' || state.modal.reqId !== reqId) return;
+  if (!outcome.ok) {
+    state.modal = refreshModalState('error', { error: outcome.error || '请求失败，请稍后重试。' });
+    renderModal();
+    return;
+  }
+  finishRefreshResult(outcome.snapshot, reqId);
+}
+
+function handleRefreshBack() {
+  if (!state.modal || state.modal.type !== 'refresh') return;
+  state.modal = refreshModalState('input');
+  renderModal();
+  const input = document.getElementById('torn-key');
+  if (input) input.focus();
+}
+
+function handleRefreshApply() {
+  if (!state.modal || state.modal.type !== 'refresh' || state.modal.stage !== 'diff' || !state.modal.result) {
+    return;
+  }
+  const { snapshot, diff, impact } = state.modal.result;
+  let nextEditor;
+  try {
+    nextEditor = applySnapshot(state.editor, snapshot);
+  } catch (error) {
+    state.modal = refreshModalState('error', { error: `应用快照失败：${errorMessage(error)}` });
+    renderModal();
+    return;
+  }
+  state.editor = nextEditor;
+  state.modal = null;
+  renderModal();
+  renderAll({ preserveScroll: true });
+  const summary = snapshotDiffSummary(diff);
+  if (impact && impact.hasIssues) {
+    showToast(
+      `已应用新快照（${summary}）；当前策略有 ${impact.issues.length} 处失效引用，请先处理再导出`,
+    );
+  } else {
+    showToast(`已应用新快照（${summary}）`);
+  }
 }
 
 function triggerDownload(fileName, text) {
@@ -1025,10 +1397,17 @@ function handleModalClick(event) {
   }
   const actionTarget = target.closest('[data-action]');
   if (!actionTarget) return;
-  if (actionTarget.dataset.action === 'close-modal') {
+  const action = actionTarget.dataset.action;
+  if (action === 'close-modal') {
     closeModal();
-  } else if (actionTarget.dataset.action === 'confirm-export') {
+  } else if (action === 'confirm-export') {
     if (!actionTarget.disabled) handleConfirmExport();
+  } else if (action === 'refresh-run') {
+    handleRefreshRun();
+  } else if (action === 'refresh-back') {
+    handleRefreshBack();
+  } else if (action === 'refresh-apply') {
+    handleRefreshApply();
   }
 }
 
@@ -1093,6 +1472,7 @@ function renderSummaryActions() {
   return (
     `<span class="top-meta">${state.catalog.officialOcs.length} 个 OC · ${officialSlotCount()} 个官方岗位</span>` +
     pill +
+    '<button class="btn ghost" type="button" data-action="open-refresh">刷新官方快照</button>' +
     resetSnapshotButton +
     '<button class="btn ghost" type="button" data-action="reset-all">放弃全部改动</button>' +
     '<button class="btn primary" type="button" data-action="open-export">导出待提交文件</button>'
@@ -1466,6 +1846,8 @@ function handleClick(event) {
     handleResetAll();
   } else if (action === 'reset-snapshot') {
     handleResetSnapshot();
+  } else if (action === 'open-refresh') {
+    openRefreshModal();
   } else if (action === 'open-export') {
     openExportModal();
   }
@@ -1518,7 +1900,19 @@ if (app) {
   app.addEventListener('change', handleChange);
 }
 const modalRoot = document.getElementById('modal-root');
-if (modalRoot) modalRoot.addEventListener('click', handleModalClick);
+if (modalRoot) {
+  modalRoot.addEventListener('click', handleModalClick);
+  modalRoot.addEventListener('keydown', (event) => {
+    if (
+      event.key === 'Enter' &&
+      event.target instanceof Element &&
+      event.target.matches('[data-torn-key]')
+    ) {
+      event.preventDefault();
+      handleRefreshRun();
+    }
+  });
+}
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && state.modal) closeModal();
 });

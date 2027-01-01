@@ -15,6 +15,10 @@
 
 export const POLICY_TABLES = ['OC_NOT_DO', 'CPRRange', 'RESTRICTION_OC_LIST'];
 export const LIST_TABLES = ['OC_NOT_DO', 'RESTRICTION_OC_LIST'];
+export const TABLE_LABELS = Object.freeze({
+  OC_NOT_DO: '不参与名单',
+  RESTRICTION_OC_LIST: '限制名单',
+});
 export const RANGE_FIELDS = ['greenRange', 'yellowRange'];
 export const RANGE_VALUE_MIN = 0;
 export const RANGE_VALUE_MAX = 100;

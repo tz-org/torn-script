@@ -9,16 +9,11 @@
 //   - 序列化：2 空格缩进、LF 换行、末尾换行；文件名使用 UTC 时间戳。
 
 import { cloneDeep, computePolicyDiff } from './editor.mjs';
-import { LIST_TABLES, POLICY_TABLES, validateSnapshot } from './policy-schema.mjs';
+import { LIST_TABLES, POLICY_TABLES, TABLE_LABELS, validateSnapshot } from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
 
 export const PENDING_FILE_FORMAT_VERSION = 1;
 export const PENDING_TABLE_ORDER = Object.freeze([...POLICY_TABLES]);
-
-const TABLE_LABELS = Object.freeze({
-  OC_NOT_DO: '不参与名单',
-  RESTRICTION_OC_LIST: '限制名单',
-});
 
 function officialOrders(snapshot) {
   const ocOrder = new Map();
