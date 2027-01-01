@@ -15,9 +15,11 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - `docs/STATE.md`：当前状态、P1–P6 与规则重构阶段 1–4 执行清单与已知缺口。
 - `docs/1.7/`：1.7 历史需求文档（[文件1-功能需求文档](docs/1.7/文件1-功能需求文档.md)、[文件2-优化建议文档](docs/1.7/文件2-优化建议文档.md)、[文件3-后续工作计划文档](docs/1.7/文件3-后续工作计划文档.md)）及 `界面元素参考/` 下的两份页面存档。属历史资料，与现行决策冲突处以 `docs/adr/` 与 `docs/RULES.md` 为准；业务规则里的“橙”即现行统一的“黄”；`文件3` 中的 `file:///...1.6.5.user.js#L...` 链接指向旧版脚本的本地绝对路径，仅作历史留档。
 - `docs/agents/`：Agent 工作约定（issue 跟踪、分类标签、领域文档）。
-- `tests/`：离线回归测试（共 188 条：56 条 jsdom 整页回归 `tests/oc.test.js`（夹具 `tests/harness.js`、`tests/fixtures/oc-page.html`）；34 条纯规则单测 `tests/rules.test.js`（加载器 `tests/rules-loader.js`）；18 条排序纯函数单测 `tests/sort-rules.test.js`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`；12 条用户脚本构建测试 `tests/build-userscript.test.mjs`；14 条共享校验单测 `tests/policy-schema.test.mjs`；4 条真实数据一致性测试 `tests/data-consistency.test.mjs`）。测试均不联网。
+- `tests/`：离线回归测试（共 204 条：56 条 jsdom 整页回归 `tests/oc.test.js`（夹具 `tests/harness.js`、`tests/fixtures/oc-page.html`）；34 条纯规则单测 `tests/rules.test.js`（加载器 `tests/rules-loader.js`）；18 条排序纯函数单测 `tests/sort-rules.test.js`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`；12 条用户脚本构建测试 `tests/build-userscript.test.mjs`；14 条共享校验单测 `tests/policy-schema.test.mjs`；4 条真实数据一致性测试 `tests/data-consistency.test.mjs`；7 条编辑器目录纯逻辑单测 `tests/policy-editor-catalog.test.mjs`；9 条编辑器基线加载与权重单测 `tests/policy-editor-baseline.test.mjs`）。测试均不联网。
 - `tools/build-userscript.mjs`：用户脚本构建器（Node ≥ 18、零运行时依赖）；按固定顺序拼接 `src/` 为 `nov-oc.user.js`，支持 `--check` 校验产物与源码同步。
 - `policy-editor/policy-schema.mjs`：**生成器** 与 **策略编辑器** 共用的零依赖结构校验模块（浏览器原生 ESM、Node 可直接导入）；校验人工策略与官方快照，返回结构化错误/警告列表（语义警告不阻断）。
+- `policy-editor/`：**策略编辑器** 静态页面（零构建、浏览器原生 ESM、零运行时依赖、无外部 CDN/字体、无 GitHub 凭证）；当前已实现只读浏览（从 `main` 的 raw 地址读取人工策略、官方快照与 `data.json` 的 `INFLUENCE` 权重），`app.mjs` 负责界面，`catalog.mjs` / `weights.mjs` / `baseline.mjs` 为 Node 可直接导入的纯逻辑。
+- `.github/workflows/nov-oc-pages.yml`：策略编辑器 Pages 部署工作流（`main` 上编辑器目录或工作流文件变化及手动触发时，以最小权限发布 `nov-oc/policy-editor/`）。
 - `package.json` / `package-lock.json`：仅测试期依赖（jsdom），提供 `npm ci` / `npm test`。
 
 数据管线（已存在）：
@@ -29,7 +31,7 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 
 ## 开发约定
 
-- 所有本项目内容只放在 `nov-oc/` 内；唯一例外是仓库根 `.github/workflows/nov-oc-ci.yml`（P4 新增，GitHub 强制位置）。
+- 所有本项目内容只放在 `nov-oc/` 内；唯一例外是仓库根 `.github/workflows/nov-oc-ci.yml`（P4 新增，GitHub 强制位置）与 `.github/workflows/nov-oc-pages.yml`（策略编辑器 Pages 部署，ADR-0005）。
 - 日常改 `dev`，合入 `main` 一律走 PR；CI 工作流已入仓，`nov-oc tests` 已设为 `main` 必需检查（release PR #13 首次跑通后配置）。
 - 改动前先读 `docs/GLOSSARY.md`、`docs/RULES.md` 与相关的 `docs/adr/`，术语使用 GLOSSARY 的定义。
 - 规则重构（ADR-0003/0004）已全部落地：`src/` 分层源码与零依赖构建（`--check` 已纳入 `npm test`）、规则层 `RULES` + 纯判定函数、四表数据层与管理员模式/`MANAGER_CARE` 全链路移除；当前脚本行为与 `docs/RULES.md` 口径一致。
@@ -44,7 +46,7 @@ cd nov-oc
 npm ci                              # 安装测试期依赖（仅 jsdom）
 npm run build                       # 由 src/ 重新生成 nov-oc.user.js
 npm run check                       # 校验 nov-oc.user.js 与 src/ 同步（忽略换行符/BOM 差异）
-npm test                            # 先做构建同步校验，再运行全部测试（共 188 条）
+npm test                            # 先做构建同步校验，再运行全部测试（共 204 条）
 ```
 
 生成器命令：
@@ -63,4 +65,5 @@ node tools/build-data.mjs --allow-removals   # 显式放宽“已有真实权重
 
 - 仓库根 `.github/workflows/nov-oc-ci.yml` 在指向 `main` 的 PR 上运行 job `nov-oc tests`：只有改动涉及 `nov-oc/` 时才 `npm ci && npm test`，无改动则跳过安装与测试但 job 仍报成功；job 展示名即必需检查上下文 `nov-oc tests`（已设为 `main` 必需检查）。
 - `nov-oc tests` 在 `npm test` 之后运行只读在线 `node tools/build-data.mjs --check`（重新拉取权重并与已提交 `data.json` 比对，不写任何文件、不使用任何 secret）；上游权重源不可用时该步可能失败，按已接受方案手动重跑。
+- `.github/workflows/nov-oc-pages.yml` 在 `main` 上涉及 `nov-oc/policy-editor/**` 或工作流文件变化时及手动触发时运行，权限仅 `contents: read`、`pages: write`、`id-token: write`，上传并发布 `nov-oc/policy-editor/` 到 GitHub Pages（`https://tz-org.github.io/torn-script/`）；页面资源全部相对路径，无任何 GitHub 凭证。
 - 多项目扩展约定：其他项目按同样的「项目前缀」模式各自新增 `.github/workflows/<项目>-ci.yml`，文件名、顶层 `name`、job 展示名都带项目前缀，互不覆盖；必需检查按 job 展示名配置。
