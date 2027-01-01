@@ -181,7 +181,7 @@ export function setRangeValue(state, ocName, label, field, rawValue) {
   return { ...state, policy };
 }
 
-/** 切换名单成员：只允许当前官方快照的标准 OC 名；新增项按官方顺序追加在已有条目之后。 */
+/** 切换名单项：只允许当前官方快照的标准 OC 名；新增项按官方顺序追加在已有条目之后。 */
 export function toggleListMembership(state, table, ocName) {
   if (!LIST_TABLES.includes(table)) return state;
   const current = state.policy[table];

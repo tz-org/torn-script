@@ -358,7 +358,7 @@ test('名单切换：只能从当前快照标准 OC 名切换；新增项按官�
   added = toggleListMembership(added, 'OC_NOT_DO', 'Beta');
   assert.deepEqual(added.policy.OC_NOT_DO, ['Alpha', 'Beta', 'Gamma']);
 
-  // 移除成员
+  // 移除名单项
   const removed = toggleListMembership(added, 'OC_NOT_DO', 'Beta');
   assert.deepEqual(removed.policy.OC_NOT_DO, ['Alpha', 'Gamma']);
 
