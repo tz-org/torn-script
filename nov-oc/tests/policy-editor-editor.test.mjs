@@ -284,6 +284,64 @@ test('共享校验：语义警告（min>max、黄区上限高于绿区上限）�
   );
 });
 
+test('validateEditor：结构错误、失效引用与语义警告三类区分，失效引用修正后解除阻断', () => {
+  // 仅失效引用：可进入编辑，全部原因归引用类，修正后阻断解除
+  const orphanState = createEditorState(
+    {
+      OC_NOT_DO: ['Ghost List'],
+      CPRRange: {
+        Alpha: { 'Ghost Slot': { greenRange: [65, 100], yellowRange: [0, 0] } },
+      },
+      RESTRICTION_OC_LIST: ['Ghost Restrict'],
+    },
+    SNAPSHOT,
+  );
+  const orphanValidation = validateEditor(orphanState);
+  assert.equal(orphanValidation.blocking, true);
+  assert.deepEqual(orphanValidation.structuralErrors, []);
+  assert.deepEqual(
+    orphanValidation.referenceErrors.map((item) => item.code).sort(),
+    ['policy.cpr_unknown_slot', 'policy.unknown_oc', 'policy.unknown_oc'],
+  );
+  assert.equal(orphanValidation.blockingReasons.length, 3);
+  assert.ok(
+    orphanValidation.referenceErrors.some(
+      (item) => item.path === 'policy.CPRRange["Alpha"]["Ghost Slot"]',
+    ),
+  );
+
+  let fixed = toggleListMembership(orphanState, 'OC_NOT_DO', 'Ghost List');
+  fixed = toggleListMembership(fixed, 'RESTRICTION_OC_LIST', 'Ghost Restrict');
+  fixed = removeSlotRange(fixed, 'Alpha', 'Ghost Slot');
+  const fixedValidation = validateEditor(fixed);
+  assert.equal(fixedValidation.blocking, false);
+  assert.deepEqual(fixedValidation.structuralErrors, []);
+  assert.deepEqual(fixedValidation.referenceErrors, []);
+  assert.deepEqual(fixedValidation.blockingReasons, []);
+
+  // 结构性错误：归结构类并带位置与当前值，阻断导出
+  const structural = validateEditor(setRangeValue(newState(), 'Alpha', 'Muscle', 'g0', 'abc'));
+  assert.equal(structural.blocking, true);
+  assert.deepEqual(structural.referenceErrors, []);
+  assert.equal(structural.structuralErrors.length, 1);
+  assert.equal(structural.structuralErrors[0].code, 'policy.cpr_range_not_number');
+  assert.equal(
+    structural.structuralErrors[0].path,
+    'policy.CPRRange["Alpha"]["Muscle"].greenRange',
+  );
+  assert.deepEqual(structural.structuralErrors[0].value, ['abc', 100]);
+
+  // 语义警告：两类错误均为空，不阻断
+  const warned = validateEditor(setRangeValue(newState(), 'Alpha', 'Muscle', 'g1', '50'));
+  assert.equal(warned.blocking, false);
+  assert.deepEqual(warned.structuralErrors, []);
+  assert.deepEqual(warned.referenceErrors, []);
+  assert.deepEqual(
+    warned.warnings.map((item) => item.code),
+    ['policy.green_range_inverted'],
+  );
+});
+
 test('校验问题定位：岗位级与 OC 级问题可按路径取出', () => {
   const orphan = createEditorState(
     {

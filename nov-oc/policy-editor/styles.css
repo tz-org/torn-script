@@ -77,6 +77,11 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .state-panel p{color:var(--muted);font-size:13px}
 .state-panel .btn{margin-top:16px}
 .error-list{margin:12px 0 0;padding-left:20px;color:#ffc9cb;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.error-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.err-path{font-family:var(--mono);font-size:11.5px;color:#ffd8a8;background:rgba(240,140,0,.12);border:1px solid rgba(240,140,0,.25);border-radius:4px;padding:1px 5px;word-break:break-all}
+.err-msg{flex:1;min-width:180px}
+.err-value{font-size:11.5px;color:#ffc9cb}
+.err-value code{font-family:var(--mono);background:rgba(229,72,77,.12);border-radius:4px;padding:1px 5px;word-break:break-all}
 
 /* difficulty badge */
 .diff-badge{

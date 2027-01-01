@@ -1597,6 +1597,47 @@ async function retryWeights() {
   if (state.phase === 'ready' && state.editor) renderAll({ preserveScroll: true });
 }
 
+function formatIssueValue(value) {
+  if (value === undefined) return '（缺失）';
+  let text;
+  try {
+    const json = JSON.stringify(value);
+    text = json === undefined ? String(value) : json;
+  } catch {
+    text = String(value);
+  }
+  return text.length > 240 ? `${text.slice(0, 240)}…` : text;
+}
+
+function renderErrorIssueList(error) {
+  const issues = error && Array.isArray(error.issues) ? error.issues : [];
+  if (issues.length > 0) {
+    return (
+      '<ul class="error-list error-issues" data-error-issues>' +
+      issues
+        .map((item) => {
+          const hasValue = Object.prototype.hasOwnProperty.call(item, 'value');
+          return (
+            `<li data-error-path="${esc(item.path || '')}">` +
+            `<code class="err-path">${esc(item.path || '（未知位置）')}</code>` +
+            `<span class="err-msg">${esc(item.message || '')}</span>` +
+            (hasValue
+              ? `<span class="err-value">当前值：<code>${esc(formatIssueValue(item.value))}</code></span>`
+              : '') +
+            '</li>'
+          );
+        })
+        .join('') +
+      '</ul>'
+    );
+  }
+  const lines =
+    error && Array.isArray(error.errors) && error.errors.length > 0
+      ? error.errors
+      : [error && error.error ? error.error : '未知错误'];
+  return `<ul class="error-list">${lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`;
+}
+
 function renderRoot() {
   const app = document.getElementById('app');
   if (!app) return;
@@ -1611,17 +1652,18 @@ function renderRoot() {
   }
 
   if (state.phase === 'error') {
-    const lines =
-      state.error && Array.isArray(state.error.errors) && state.error.errors.length > 0
-        ? state.error.errors
-        : [state.error && state.error.error ? state.error.error : '未知错误'];
+    const isPolicyStructure = !!state.error && state.error.errorKind === 'policy-structure';
     app.innerHTML =
-      '<div class="state-wrap"><div class="panel state-panel error-state">' +
-      '<h2>基线加载失败</h2>' +
-      '<p>无法从 main 读取有效的基线数据；基线未知时不会显示任何策略内容。</p>' +
-      `<ul class="error-list">${lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>` +
+      '<div class="state-wrap"><div class="panel state-panel error-state" data-error-state>' +
+      `<h2>${isPolicyStructure ? '人工策略结构错误' : '基线加载失败'}</h2>` +
+      `<p>${
+        isPolicyStructure
+          ? 'main 上的人工策略存在结构性错误，无法安全进入编辑；错误明细（位置与当前值）如下，修正并合并后请重试。'
+          : '无法从 main 读取有效的基线数据；基线未知时不会显示任何策略内容。'
+      }</p>` +
+      renderErrorIssueList(state.error) +
       '<p class="muted" style="margin-top:10px">请检查网络连接后重试；若 main 上的 JSON 有结构错误，请先修复并合并。</p>' +
-      '<button class="btn primary" type="button" data-action="retry">重试</button>' +
+      '<button class="btn primary" type="button" data-action="retry" data-error-retry>重试</button>' +
       '</div></div>';
     return;
   }
