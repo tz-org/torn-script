@@ -2,6 +2,7 @@
 // 基线从 main 的 raw 地址读取，校验与展示纯逻辑见 catalog.mjs / weights.mjs / baseline.mjs / editor.mjs。
 
 import { loadBaseline, loadWeights } from './baseline.mjs';
+import { LIST_TABLES, TABLE_LABELS, TABLE_NAMES } from './policy-schema.mjs';
 import {
   UNCLASSIFIED_GROUP,
   allDifficulties,
@@ -86,7 +87,7 @@ function currentValidation() {
 function ensureSelectionValid() {
   if (!state.catalog) return;
   if (state.selectedOC && state.catalog.byName.has(state.selectedOC)) return;
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   const cprNames = isPlainObject(cpr) ? Object.keys(cpr) : [];
   state.selectedOC =
     cprNames.find((name) => state.catalog.byName.has(name)) ||
@@ -95,7 +96,7 @@ function ensureSelectionValid() {
 }
 
 function cprSlotRanges(name) {
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   if (!isPlainObject(cpr) || !Object.prototype.hasOwnProperty.call(cpr, name)) return null;
   const slotRanges = cpr[name];
   return isPlainObject(slotRanges) ? slotRanges : null;
@@ -268,8 +269,8 @@ function statusToggleHtml() {
 /* ---------- 页签/表格映射与标题 ---------- */
 
 function tableOfTab(tab) {
-  if (tab === 'notdo') return 'OC_NOT_DO';
-  if (tab === 'restrict') return 'RESTRICTION_OC_LIST';
+  if (tab === 'notdo') return TABLE_NAMES.OC_NOT_DO;
+  if (tab === 'restrict') return TABLE_NAMES.RESTRICTION_OC_LIST;
   return null;
 }
 
@@ -567,7 +568,7 @@ function renderListGroups(table, extras) {
     status: state.filter.status,
     isSet,
   });
-  const isNotDo = table === 'OC_NOT_DO';
+  const isNotDo = table === TABLE_NAMES.OC_NOT_DO;
   const parts = [];
 
   // 名单只能从当前官方快照的标准 OC 名中切换：未分类组里的失效引用单独列出
@@ -649,10 +650,10 @@ function renderListGroups(table, extras) {
 }
 
 function renderListPanel(table) {
-  const isNotDo = table === 'OC_NOT_DO';
+  const isNotDo = table === TABLE_NAMES.OC_NOT_DO;
   const list = listOfTable(table);
   const extras = getUnknownListEntries(table);
-  const title = isNotDo ? '不参与名单' : '限制名单';
+  const title = TABLE_LABELS[table];
   const desc = isNotDo
     ? '无条件排到末尾、不参与正常排序的 OC。'
     : '仅当卡片存在真实成员时才按正常规则处理，否则排到末尾的 OC。';
@@ -773,7 +774,7 @@ function renderVisualPolicyDiffHtml(diff) {
     if (ocChanged.length > 0) metas.push(`修改 ${ocChanged.length} 个 OC`);
     if (ocRemoved.length > 0) metas.push(`移除 ${ocRemoved.length} 个 OC`);
     html +=
-      '<div class="vd-sec"><div class="vd-sec-head"><h4>CPR 区间</h4>' +
+      `<div class="vd-sec"><div class="vd-sec-head"><h4>${TABLE_LABELS[TABLE_NAMES.CPRRange]}</h4>` +
       `<span>${esc(metas.join(' · '))}</span></div><div class="vd-cards">`;
     for (const item of ocAdded) {
       const labels = Object.keys(item.roles);
@@ -1442,10 +1443,17 @@ function renderSummaryActions() {
   const summary = computeChangeSummary(state.editor);
   const exportStatus = getExportStatus(state.editor);
   const breakdown = [];
-  if (summary.breakdown.CPRRange > 0) breakdown.push(`CPR 区间 ${summary.breakdown.CPRRange}`);
-  if (summary.breakdown.OC_NOT_DO > 0) breakdown.push(`不参与名单 ${summary.breakdown.OC_NOT_DO}`);
-  if (summary.breakdown.RESTRICTION_OC_LIST > 0) {
-    breakdown.push(`限制名单 ${summary.breakdown.RESTRICTION_OC_LIST}`);
+  if (summary.breakdown[TABLE_NAMES.CPRRange] > 0) {
+    const cprCount = summary.breakdown[TABLE_NAMES.CPRRange];
+    breakdown.push(`${TABLE_LABELS[TABLE_NAMES.CPRRange]} ${cprCount}`);
+  }
+  if (summary.breakdown[TABLE_NAMES.OC_NOT_DO] > 0) {
+    const notDoCount = summary.breakdown[TABLE_NAMES.OC_NOT_DO];
+    breakdown.push(`${TABLE_LABELS[TABLE_NAMES.OC_NOT_DO]} ${notDoCount}`);
+  }
+  if (summary.breakdown[TABLE_NAMES.RESTRICTION_OC_LIST] > 0) {
+    const restrictionCount = summary.breakdown[TABLE_NAMES.RESTRICTION_OC_LIST];
+    breakdown.push(`${TABLE_LABELS[TABLE_NAMES.RESTRICTION_OC_LIST]} ${restrictionCount}`);
   }
   if (summary.breakdown.snapshot > 0) breakdown.push('官方快照 1');
   const breakdownTitle = breakdown.length > 0 ? `改动构成：${breakdown.join('、')}` : '当前与 main 基线一致';
@@ -1518,15 +1526,19 @@ function renderStatusBanners() {
 
 function renderTabsHtml() {
   const officialCount = state.catalog.officialOcs.length;
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   const cprCount = (isPlainObject(cpr) ? Object.keys(cpr) : []).filter((name) => {
     const entry = state.catalog.byName.get(name);
     return entry && entry.inSnapshot;
   }).length;
   const tabs = [
-    ['cpr', 'CPR 区间', `${cprCount}/${officialCount} OC`],
-    ['notdo', '不参与名单', `${listOfTable('OC_NOT_DO').length} 项`],
-    ['restrict', '限制名单', `${listOfTable('RESTRICTION_OC_LIST').length} 项`],
+    ['cpr', TABLE_LABELS[TABLE_NAMES.CPRRange], `${cprCount}/${officialCount} OC`],
+    ['notdo', TABLE_LABELS[TABLE_NAMES.OC_NOT_DO], `${listOfTable(TABLE_NAMES.OC_NOT_DO).length} 项`],
+    [
+      'restrict',
+      TABLE_LABELS[TABLE_NAMES.RESTRICTION_OC_LIST],
+      `${listOfTable(TABLE_NAMES.RESTRICTION_OC_LIST).length} 项`,
+    ],
   ];
   return (
     '<nav class="tabs" role="tablist" aria-label="人工策略三张表">' +
@@ -1776,7 +1788,7 @@ function handleAddSlot(ocName) {
 }
 
 function handleToggleList(table, ocName) {
-  if (table !== 'OC_NOT_DO' && table !== 'RESTRICTION_OC_LIST') return;
+  if (!LIST_TABLES.includes(table)) return;
   const next = toggleListMembership(state.editor, table, ocName);
   if (next === state.editor) return;
   state.editor = next;
@@ -1840,7 +1852,7 @@ async function load() {
   state.tab = 'cpr';
   state.filter = { spawnName: '', difficulty: '', query: '', status: 'all' };
   state.collapsedGroups = Object.create(null);
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   const cprNames = isPlainObject(cpr) ? Object.keys(cpr) : [];
   state.selectedOC =
     cprNames.find((name) => catalog.byName.has(name)) ||

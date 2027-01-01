@@ -17,11 +17,21 @@
 //   - validatePolicy(policy, snapshotOrOcs) 校验人工策略；第二个参数可以是官方快照原始响应，
 //     也可以是 validateSnapshot() 返回的 `ocs`；返回归一化后的 `policy`（无错误时非 null）。
 
-export const POLICY_TABLES = ['OC_NOT_DO', 'CPRRange', 'RESTRICTION_OC_LIST'];
-export const LIST_TABLES = ['OC_NOT_DO', 'RESTRICTION_OC_LIST'];
+export const TABLE_NAMES = Object.freeze({
+  OC_NOT_DO: 'OC_NOT_DO',
+  CPRRange: 'CPRRange',
+  RESTRICTION_OC_LIST: 'RESTRICTION_OC_LIST',
+});
+export const POLICY_TABLES = Object.freeze([
+  TABLE_NAMES.OC_NOT_DO,
+  TABLE_NAMES.CPRRange,
+  TABLE_NAMES.RESTRICTION_OC_LIST,
+]);
+export const LIST_TABLES = Object.freeze([TABLE_NAMES.OC_NOT_DO, TABLE_NAMES.RESTRICTION_OC_LIST]);
 export const TABLE_LABELS = Object.freeze({
-  OC_NOT_DO: '不参与名单',
-  RESTRICTION_OC_LIST: '限制名单',
+  [TABLE_NAMES.OC_NOT_DO]: '不参与名单',
+  [TABLE_NAMES.CPRRange]: 'CPR 区间',
+  [TABLE_NAMES.RESTRICTION_OC_LIST]: '限制名单',
 });
 export const RANGE_FIELDS = ['greenRange', 'yellowRange'];
 export const RANGE_VALUE_MIN = 0;
@@ -363,7 +373,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
   }
 
   const normalizedCpr = {};
-  if ('CPRRange' in policy) {
+  if (TABLE_NAMES.CPRRange in policy) {
     const rawCpr = policy.CPRRange;
     if (!isPlainObject(rawCpr)) {
       errors.push(
@@ -499,11 +509,12 @@ export function validatePolicy(policy, snapshotOrOcs) {
 
   const normalized =
     errors.length === 0
-      ? {
-          OC_NOT_DO: lists.OC_NOT_DO,
-          CPRRange: normalizedCpr,
-          RESTRICTION_OC_LIST: lists.RESTRICTION_OC_LIST,
-        }
+      ? Object.fromEntries(
+          POLICY_TABLES.map((table) => [
+            table,
+            table === TABLE_NAMES.CPRRange ? normalizedCpr : lists[table],
+          ]),
+        )
       : null;
 
   return { errors, warnings, policy: normalized, ...classifyErrors(errors) };
