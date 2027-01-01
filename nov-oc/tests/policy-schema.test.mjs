@@ -510,6 +510,124 @@ test('validatePolicy：官方快照结构非法时只返回快照错误，不级
   assert.ok(!result.errors.some((error) => error.code.startsWith('policy.cpr_unknown')));
 });
 
+test('validatePolicy：按结构错误与失效引用分类，每条问题带位置与当前值', () => {
+  const policy = {
+    OC_NOT_DO: ['Manifest Cruelty', 'Manifest Cruelty', 3],
+    CPRRange: {
+      'No Such Crime': {},
+      'Break the Bank': {
+        Ghost: { greenRange: [0, 100], yellowRange: [0, 0] },
+        Robber: { greenRange: [67, 150], yellowRange: [65, 67] },
+      },
+    },
+    RESTRICTION_OC_LIST: ['Break the Bank', 'Break the Bank'],
+  };
+  const result = validateAgainstPolicySnapshot(policy);
+
+  // 既有 errors 仍是按原顺序合并的全部问题
+  assert.deepEqual(
+    result.errors.map((item) => item.code),
+    [
+      'policy.duplicate_oc',
+      'policy.list_item_not_string',
+      'policy.duplicate_oc',
+      'policy.cpr_unknown_oc',
+      'policy.cpr_unknown_slot',
+      'policy.cpr_range_out_of_bounds',
+    ],
+  );
+  assert.deepEqual(
+    result.referenceErrors.map((item) => item.code),
+    ['policy.cpr_unknown_oc', 'policy.cpr_unknown_slot'],
+  );
+  assert.deepEqual(
+    result.structuralErrors.map((item) => item.code),
+    [
+      'policy.duplicate_oc',
+      'policy.list_item_not_string',
+      'policy.duplicate_oc',
+      'policy.cpr_range_out_of_bounds',
+    ],
+  );
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.policy, null);
+
+  for (const item of [...result.structuralErrors, ...result.referenceErrors]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(item, 'value'), true, item.code);
+  }
+
+  const unknownOc = result.referenceErrors[0];
+  assert.equal(unknownOc.path, 'policy.CPRRange["No Such Crime"]');
+  assert.deepEqual(unknownOc.value, {});
+  assert.match(unknownOc.message, /引用未知 OC 名 "No Such Crime"/);
+
+  const itemNotString = result.structuralErrors.find(
+    (item) => item.code === 'policy.list_item_not_string',
+  );
+  assert.equal(itemNotString.path, 'policy.OC_NOT_DO[2]');
+  assert.equal(itemNotString.value, 3);
+
+  const duplicate = result.structuralErrors[2];
+  assert.equal(duplicate.code, 'policy.duplicate_oc');
+  assert.equal(duplicate.path, 'policy.RESTRICTION_OC_LIST[1]');
+  assert.equal(duplicate.value, 'Break the Bank');
+
+  const unknownSlot = result.referenceErrors.find((item) => item.code === 'policy.cpr_unknown_slot');
+  assert.equal(unknownSlot.path, 'policy.CPRRange["Break the Bank"]["Ghost"]');
+  assert.deepEqual(unknownSlot.value, { greenRange: [0, 100], yellowRange: [0, 0] });
+
+  const outOfBounds = result.structuralErrors.find(
+    (item) => item.code === 'policy.cpr_range_out_of_bounds',
+  );
+  assert.equal(outOfBounds.path, 'policy.CPRRange["Break the Bank"]["Robber"].greenRange');
+  assert.deepEqual(outOfBounds.value, [67, 150]);
+  assert.match(outOfBounds.message, /数值 150 不在 \[0, 100\] 内/);
+
+  // 顶层非对象/顶层表形状错误归结构类并带当前值
+  const notObject = validateAgainstPolicySnapshot('policy');
+  assert.equal(notObject.structuralErrors[0].code, 'policy.not_object');
+  assert.equal(notObject.structuralErrors[0].value, 'policy');
+  assert.deepEqual(notObject.referenceErrors, []);
+
+  const tablesInvalid = validateAgainstPolicySnapshot({ OC_NOT_DO: [], CPRRange: {} });
+  assert.equal(tablesInvalid.structuralErrors[0].code, 'policy.tables_invalid');
+  assert.deepEqual(tablesInvalid.structuralErrors[0].value, ['OC_NOT_DO', 'CPRRange']);
+  assert.deepEqual(tablesInvalid.referenceErrors, []);
+});
+
+test('validatePolicy：语义警告与失效引用/结构错误分类互不干扰', () => {
+  const policy = {
+    OC_NOT_DO: ['No Such Crime'],
+    CPRRange: {
+      'Break the Bank': {
+        Robber: { greenRange: [80, 20], yellowRange: [0, 0] },
+      },
+    },
+    RESTRICTION_OC_LIST: [],
+  };
+  const result = validateAgainstPolicySnapshot(policy);
+  assert.deepEqual(result.structuralErrors, []);
+  assert.deepEqual(
+    result.referenceErrors.map((item) => item.code),
+    ['policy.unknown_oc'],
+  );
+  assert.deepEqual(
+    result.warnings.map((item) => item.code),
+    ['policy.green_range_inverted'],
+  );
+  assert.equal(result.policy, null);
+
+  // 快照结构非法时只归入结构类，不产生失效引用误报
+  const badSnapshot = {
+    organizedcrimes: [
+      { name: 'Break the Bank', slots: [{ position_info: { id: 'P1', label: '' } }] },
+    ],
+  };
+  const snapshotResult = validatePolicy({ OC_NOT_DO: [], CPRRange: {}, RESTRICTION_OC_LIST: [] }, badSnapshot);
+  assert.ok(snapshotResult.structuralErrors.length > 0);
+  assert.deepEqual(snapshotResult.referenceErrors, []);
+});
+
 test('validatePolicy：一次收集多处错误，且首错与生成器既有顺序一致', () => {
   const policy = {
     OC_NOT_DO: ['No Such Crime', 'No Such Crime', 3],

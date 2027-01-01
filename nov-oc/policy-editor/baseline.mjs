@@ -2,9 +2,11 @@
 //
 // 约定：
 //   - policy.json 或官方快照加载/解析失败，或官方快照未通过共享校验 → ok:false（阻断，不进入页面）。
+//   - 人工策略结构错误（顶层/表形状、列表元素类型、重复项、区间结构与数值/越界等）→ ok:false，
+//     errorKind:'policy-structure'，issues 为带 path 与当前值 value 的结构化明细（整页错误页展示，可重试）。
+//   - 人工策略仅失效引用（未知 OC、未知岗位 label）→ ok:true，进入编辑且 policyValidation.referenceErrors
+//     保留明细供就地提示与阻断导出，修正后解除；语义警告只在 policyValidation.warnings 中提示，不阻断。
 //   - 仅权重（data.json）加载/解析失败 → ok:true，weights:null 且 weightsError 有值，其余功能不受阻。
-//   - 人工策略通过共享校验模块校验；结构问题保留在 policyValidation 中供界面提示（不阻断只读浏览，
-//     以便孤儿引用能被看到并修正）。
 
 import { validatePolicy, validateSnapshot } from './policy-schema.mjs';
 import { extractWeights } from './weights.mjs';
@@ -68,12 +70,27 @@ export async function loadWeights(options = {}) {
   }
 }
 
+function issueValueText(value) {
+  if (value === undefined) return '（缺失）';
+  try {
+    const text = JSON.stringify(value);
+    if (text !== undefined) return text;
+  } catch {
+    // 不可序列化的值回退为字符串
+  }
+  return String(value);
+}
+
+function formatPolicyIssueLine(item, kind) {
+  return `${kind}（${item.path}）：${item.message}（当前值：${issueValueText(item.value)}）`;
+}
+
 /**
  * 并行读取三份基线文件并校验。
  *
  * @param {{ fetchImpl?: Function, urls?: {policy?: string, snapshot?: string, weights?: string} }} [options]
- * @returns {Promise<object>} ok:false 时含 errors: string[]；ok:true 时含 policy/snapshot/weights/
- *   weightsError/snapshotValidation/policyValidation。
+ * @returns {Promise<object>} ok:false 时含 errorKind/errors: string[]/issues（结构化明细，可能为空）；
+ *   ok:true 时含 policy/snapshot/weights/weightsError/snapshotValidation/policyValidation。
  */
 export async function loadBaseline(options = {}) {
   const { fetchImpl, urls } = resolveOptions(options);
@@ -85,10 +102,12 @@ export async function loadBaseline(options = {}) {
   ]);
 
   const errors = [];
+  let failureKind = null;
   let policy = null;
   let snapshot = null;
 
   if (policyResult.status === 'rejected') {
+    failureKind = 'load';
     errors.push(`人工策略 policy.json 加载失败：${errorMessage(policyResult.reason)}`);
   } else {
     policy = policyResult.value;
@@ -96,11 +115,13 @@ export async function loadBaseline(options = {}) {
 
   let snapshotValidation = null;
   if (snapshotResult.status === 'rejected') {
+    failureKind = failureKind || 'load';
     errors.push(`官方快照 torn-organizedcrimes.json 加载失败：${errorMessage(snapshotResult.reason)}`);
   } else {
     snapshot = snapshotResult.value;
     snapshotValidation = validateSnapshot(snapshot);
     for (const item of snapshotValidation.errors) {
+      failureKind = failureKind || 'snapshot';
       errors.push(`官方快照结构非法：${item.message}`);
     }
   }
@@ -108,7 +129,9 @@ export async function loadBaseline(options = {}) {
   if (errors.length > 0) {
     return {
       ok: false,
+      errorKind: failureKind,
       errors,
+      issues: snapshotValidation ? snapshotValidation.errors : [],
       error: errors.join('；'),
       policy: null,
       snapshot: null,
@@ -120,6 +143,29 @@ export async function loadBaseline(options = {}) {
   }
 
   const policyValidation = validatePolicy(policy, snapshotValidation.ocs);
+  if (policyValidation.structuralErrors.length > 0) {
+    const structuralSet = new Set(policyValidation.structuralErrors);
+    const lines = policyValidation.errors.map((item) =>
+      formatPolicyIssueLine(
+        item,
+        structuralSet.has(item) ? '人工策略结构错误' : '人工策略失效引用',
+      ),
+    );
+    return {
+      ok: false,
+      errorKind: 'policy-structure',
+      errors: lines,
+      issues: policyValidation.errors,
+      error: lines.join('；'),
+      policy: null,
+      snapshot: null,
+      weights: null,
+      weightsError: null,
+      snapshotValidation,
+      policyValidation,
+    };
+  }
+
   let weights = null;
   let weightsError = null;
   if (weightsResult.status === 'fulfilled') {

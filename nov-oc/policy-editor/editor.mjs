@@ -249,12 +249,17 @@ export function checkPolicyReferences(policy, snapshot) {
   return { cprUnknownOcs, cprUnknownSlots, listUnknown };
 }
 
-/** 用共享校验模块校验当前编辑态策略；errors（结构性错误与失效引用）进入阻断原因，warnings 不阻断。 */
+/**
+ * 用共享校验模块校验当前编辑态策略；errors（结构性错误与失效引用）进入阻断原因，warnings 不阻断。
+ * structuralErrors / referenceErrors 与共享校验模块同一分类，供界面区分展示；失效引用修正后阻断自动解除。
+ */
 export function validateEditor(state) {
   const result = validatePolicy(state.policy, state.snapshot);
   return {
     errors: result.errors,
     warnings: result.warnings,
+    structuralErrors: result.structuralErrors,
+    referenceErrors: result.referenceErrors,
     blocking: result.errors.length > 0,
     blockingReasons: result.errors.map((item) => item.message),
   };

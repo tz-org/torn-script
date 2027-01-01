@@ -2,9 +2,11 @@
 //
 // 零依赖、标准 ESM：浏览器可由策略编辑器原生加载，Node 可由生成器与测试直接导入。
 // 返回值统一为结构化结果：
-//   { errors: Issue[], warnings: Issue[], ... }
-// Issue = { code, path, message }
-//   - errors 非空表示结构性错误（阻断，生成器拒绝、编辑器禁止导出）
+//   { errors: Issue[], warnings: Issue[], structuralErrors: Issue[], referenceErrors: Issue[], ... }
+// Issue = { code, path, message, value? }（人工策略问题的 value 为出错位置上的当前值）
+//   - errors 为合并后的全部问题（保持既有顺序与 code/message，生成器继续按 errors 阻断）
+//   - structuralErrors 结构类错误（顶层/表形状、列表元素类型、重复项、区间结构与数值/越界等），阻断
+//   - referenceErrors 失效引用（未知 OC、未知岗位 label），阻断导出但允许进入编辑器就地修正
 //   - warnings 只提示语义问题，不阻断
 //
 // 约定：
@@ -34,8 +36,25 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function issue(code, path, message) {
-  return { code, path, message };
+function issue(code, path, message, value) {
+  const item = { code, path, message };
+  if (arguments.length >= 4) item.value = value;
+  return item;
+}
+
+const REFERENCE_ERROR_CODES = new Set([
+  'policy.unknown_oc',
+  'policy.cpr_unknown_oc',
+  'policy.cpr_unknown_slot',
+]);
+
+function classifyErrors(errors) {
+  const structuralErrors = [];
+  const referenceErrors = [];
+  for (const item of errors) {
+    (REFERENCE_ERROR_CODES.has(item.code) ? referenceErrors : structuralErrors).push(item);
+  }
+  return { structuralErrors, referenceErrors };
 }
 
 function slotNumber(id) {
@@ -202,12 +221,16 @@ export function validateSnapshot(snapshot) {
 
 function validateRangeField(range, where, path, errors) {
   if (!Array.isArray(range) || range.length !== 2) {
-    errors.push(issue('policy.cpr_range_not_pair', path, `人工策略非法：${where} 必须是两个数值的数组`));
+    errors.push(
+      issue('policy.cpr_range_not_pair', path, `人工策略非法：${where} 必须是两个数值的数组`, range),
+    );
     return null;
   }
   for (const value of range) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
-      errors.push(issue('policy.cpr_range_not_number', path, `人工策略非法：${where} 含非有限数字`));
+      errors.push(
+        issue('policy.cpr_range_not_number', path, `人工策略非法：${where} 含非有限数字`, range),
+      );
       return null;
     }
     if (value < RANGE_VALUE_MIN || value > RANGE_VALUE_MAX) {
@@ -216,6 +239,7 @@ function validateRangeField(range, where, path, errors) {
           'policy.cpr_range_out_of_bounds',
           path,
           `人工策略非法：${where} 的数值 ${value} 不在 [${RANGE_VALUE_MIN}, ${RANGE_VALUE_MAX}] 内`,
+          range,
         ),
       );
       return null;
@@ -225,11 +249,13 @@ function validateRangeField(range, where, path, errors) {
 }
 
 /**
- * 校验人工策略三张表，并返回归一化后的副本（无结构错误时非 null）。
+ * 校验人工策略三张表，并返回归一化后的副本（无任何错误时非 null）。
  * 第二个参数可以是官方快照原始响应，或 validateSnapshot() 返回的归一化目录 `ocs`。
  * 语义问题（绿/黄区间倒置、黄区上限高于绿区上限）只进入 warnings，不阻断。
+ * errors 保留合并结果与既有顺序/文案；structuralErrors 与 referenceErrors 分别分类供编辑器处理。
  *
- * @returns {{ errors: Array, warnings: Array, policy: object|null }}
+ * @returns {{ errors: Array, warnings: Array, policy: object|null,
+ *   structuralErrors: Array, referenceErrors: Array }}
  */
 export function validatePolicy(policy, snapshotOrOcs) {
   const errors = [];
@@ -240,13 +266,20 @@ export function validatePolicy(policy, snapshotOrOcs) {
     : validateSnapshot(snapshotOrOcs);
   if (source.errors.length > 0) {
     // 快照本身不合法时先阻断快照错误，不再基于残缺目录产生级联的未知引用错误。
-    return { errors: [...source.errors], warnings: [], policy: null };
+    const snapshotErrors = [...source.errors];
+    return {
+      errors: snapshotErrors,
+      warnings: [],
+      policy: null,
+      structuralErrors: snapshotErrors,
+      referenceErrors: [],
+    };
   }
   const ocByName = new Map(source.ocs.map((oc) => [oc.name, oc]));
 
   if (!isPlainObject(policy)) {
-    errors.push(issue('policy.not_object', 'policy', '人工策略非法：顶层不是对象'));
-    return { errors, warnings, policy: null };
+    errors.push(issue('policy.not_object', 'policy', '人工策略非法：顶层不是对象', policy));
+    return { errors, warnings, policy: null, ...classifyErrors(errors) };
   }
 
   const actualKeys = Object.keys(policy);
@@ -261,6 +294,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
         'policy.tables_invalid',
         'policy',
         `人工策略非法：顶层必须恰好包含 ${POLICY_TABLES.join('、')} 三张表（${parts.join('；')}）`,
+        actualKeys,
       ),
     );
   }
@@ -271,7 +305,12 @@ export function validatePolicy(policy, snapshotOrOcs) {
     const value = policy[table];
     if (!Array.isArray(value)) {
       errors.push(
-        issue('policy.list_not_array', `policy.${table}`, `人工策略非法：${table} 必须是字符串数组`),
+        issue(
+          'policy.list_not_array',
+          `policy.${table}`,
+          `人工策略非法：${table} 必须是字符串数组`,
+          value,
+        ),
       );
       lists[table] = null;
       continue;
@@ -283,7 +322,12 @@ export function validatePolicy(policy, snapshotOrOcs) {
       const itemPath = `policy.${table}[${index}]`;
       if (typeof item !== 'string') {
         errors.push(
-          issue('policy.list_item_not_string', itemPath, `人工策略非法：${table} 含非字符串元素`),
+          issue(
+            'policy.list_item_not_string',
+            itemPath,
+            `人工策略非法：${table} 含非字符串元素`,
+            item,
+          ),
         );
         valid = false;
         return;
@@ -294,6 +338,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
             'policy.unknown_oc',
             itemPath,
             `人工策略非法：${table} 引用未知 OC 名 "${item}"（不在官方快照中）`,
+            item,
           ),
         );
         valid = false;
@@ -301,7 +346,12 @@ export function validatePolicy(policy, snapshotOrOcs) {
       }
       if (seen.has(item)) {
         errors.push(
-          issue('policy.duplicate_oc', itemPath, `人工策略非法：${table} 含重复 OC 名 "${item}"`),
+          issue(
+            'policy.duplicate_oc',
+            itemPath,
+            `人工策略非法：${table} 含重复 OC 名 "${item}"`,
+            item,
+          ),
         );
         valid = false;
         return;
@@ -317,7 +367,12 @@ export function validatePolicy(policy, snapshotOrOcs) {
     const rawCpr = policy.CPRRange;
     if (!isPlainObject(rawCpr)) {
       errors.push(
-        issue('policy.cpr_not_object', 'policy.CPRRange', '人工策略非法：CPRRange 必须是对象'),
+        issue(
+          'policy.cpr_not_object',
+          'policy.CPRRange',
+          '人工策略非法：CPRRange 必须是对象',
+          rawCpr,
+        ),
       );
     } else {
       for (const [ocName, rawRoles] of Object.entries(rawCpr)) {
@@ -329,6 +384,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
               'policy.cpr_unknown_oc',
               ocPath,
               `人工策略非法：CPRRange 引用未知 OC 名 "${ocName}"（不在官方快照中）`,
+              rawRoles,
             ),
           );
           continue;
@@ -339,6 +395,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
               'policy.cpr_roles_not_object',
               ocPath,
               `人工策略非法：CPRRange["${ocName}"] 必须是对象`,
+              rawRoles,
             ),
           );
           continue;
@@ -354,6 +411,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
                 'policy.cpr_unknown_slot',
                 itemPath,
                 `人工策略非法：CPRRange["${ocName}"] 引用未知岗位 label "${label}"（不在官方快照中）`,
+                item,
               ),
             );
             rolesValid = false;
@@ -365,6 +423,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
                 'policy.cpr_range_not_object',
                 itemPath,
                 `人工策略非法：CPRRange["${ocName}"]["${label}"] 必须是对象`,
+                item,
               ),
             );
             rolesValid = false;
@@ -380,6 +439,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
                 'policy.cpr_range_keys_invalid',
                 itemPath,
                 `人工策略非法：CPRRange["${ocName}"]["${label}"] 必须且仅包含 greenRange 与 yellowRange`,
+                item,
               ),
             );
             rolesValid = false;
@@ -446,5 +506,5 @@ export function validatePolicy(policy, snapshotOrOcs) {
         }
       : null;
 
-  return { errors, warnings, policy: normalized };
+  return { errors, warnings, policy: normalized, ...classifyErrors(errors) };
 }
