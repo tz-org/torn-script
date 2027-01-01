@@ -29,6 +29,7 @@ import {
   toggleListMembership,
   validateEditor,
 } from '../policy-editor/editor.mjs';
+import { formatSlotOption, formatWeightLabel } from '../policy-editor/weights.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(TEST_DIR, '..');
@@ -590,6 +591,33 @@ test('resetAll：恢复 main 基线策略与快照，清空刷新标记与已导
   assert.equal(Object.prototype.hasOwnProperty.call(state.policy.CPRRange, 'Delta'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(edited.policy.CPRRange, 'Beta'), true);
   assert.equal(Object.prototype.hasOwnProperty.call(reset.policy.CPRRange, 'Beta'), false);
+});
+
+test('权重展示文案：缺失统一「权重 —」，有值四舍五入取整；下拉为「岗位名 · 权重 …」', () => {
+  assert.equal(formatWeightLabel(12.6), '权重 13');
+  assert.equal(formatWeightLabel(12.4), '权重 12');
+  assert.equal(formatWeightLabel(0), '权重 0');
+  assert.equal(formatWeightLabel(-0.2), '权重 0');
+  assert.equal(formatWeightLabel(null), '权重 —');
+  assert.equal(formatWeightLabel(undefined), '权重 —');
+  assert.equal(formatWeightLabel(NaN), '权重 —');
+
+  assert.equal(formatSlotOption('Hacker', 12.6), 'Hacker · 权重 13');
+  assert.equal(formatSlotOption('Hacker', 0), 'Hacker · 权重 0');
+  assert.equal(formatSlotOption('Hacker', null), 'Hacker · 权重 —');
+  assert.equal(formatSlotOption('Hacker', undefined), 'Hacker · 权重 —');
+});
+
+test('编辑器界面：权重仅显示取整值或「权重 —」，全站不出现原始权重悬停文案', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'policy-editor/app.mjs'), 'utf8');
+  assert.equal(app.includes('原始权重'), false);
+  assert.equal(app.includes('无权重数据'), false);
+  assert.equal(app.includes('悬停可见原始值'), false);
+  // 已设置岗位行与导出弹窗共用的权重徽标不带悬停 title
+  const badgeStart = app.indexOf('function weightBadge');
+  const badgeEnd = app.indexOf('function slotTagHtml');
+  assert.ok(badgeStart >= 0 && badgeEnd > badgeStart);
+  assert.equal(/title=/.test(app.slice(badgeStart, badgeEnd)), false);
 });
 
 test('真实仓库数据：policy.json 与官方快照通过共享校验且无失效引用', () => {
