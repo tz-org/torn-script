@@ -8,13 +8,14 @@
 - [ADR-0002](adr/0002-policy-and-generated-data-split.md)：人工策略单独放 `nov-oc/data/policy.json`，`nov-oc/data.json` 只由 `nov-oc/tools/build-data.mjs` 写入。
 - [ADR-0003](adr/0003-unified-rules-and-modular-source.md)：业务规则统一到单一规则配置 + 纯判定函数，脚本源码拆分到 `src/` 并由零依赖构建产出 `nov-oc.user.js`；规则口径见 [docs/RULES.md](RULES.md)。
 - [ADR-0004](adr/0004-remove-manager-mode.md)：管理员模式与 `MANAGER_CARE` 全链路移除，数据制品由五张表变四张表。
+- [ADR-0005](adr/0005-policy-editor-static-pages.md)：`policy.json` 改由静态网页 **策略编辑器**（GitHub Pages，零 GitHub 凭证）编辑并导出 **待提交文件**；维护者本地跑生成器，把 `policy.json`、官方快照与 `data.json` 放进同一临时分支 PR 合入；PR 上保留只读在线 `--check`，仓库零 secret。
 
 ## 当前状态（P1–P6 随 release PR #13 合入 `main` 为 1.6.12；规则重构 #14 在 `dev` 完成并升至 1.6.13，待发 `dev → main` release PR）
 
 - 生产脚本：`nov-oc/nov-oc.user.js`，`dev` 为 1.6.13（`main` 仍为 1.6.12，待 release PR 合入），读取 `cdn.jsdelivr.net/gh/tz-org/torn-script@main/nov-oc/data.json`。
 - 数据管线已落地：人工策略 `nov-oc/data/policy.json`（三张策略表，`MANAGER_CARE` 已随 #20 按 ADR-0004 移除）、官方快照 `nov-oc/data/torn-organizedcrimes.json`（36 个 OC、161 个岗位，原样保存）、生成器 `nov-oc/tools/build-data.mjs`（权重只取 TornProbability 公开 `GetRoleWeights`，不调用 `GetRoleNames`）。
 - `nov-oc/data.json` 已由生成器重新生成（P6）：36 个 OC、161 个岗位，其中 156 个真实权重、`Caught in the Crossfire` 5 个岗位为占位 0；无 `updatedAt`；`node tools/build-data.mjs --check` 对已提交制品退出 0（比对时忽略 CRLF 与 BOM 差异，`core.autocrlf=true` 的工作区不再误报漂移）。
-- 离线测试（不联网）位于 `nov-oc/tests/`，`cd nov-oc && npm ci && npm test` 全绿（共 170 条：56 条 jsdom 整页回归 + 34 条纯规则单测 + 18 条排序纯函数单测 + 50 条生成器测试 + 12 条构建测试；`npm test` 先跑 `build-userscript.mjs --check` 校验产物与 `src/` 同步）。
+- 离线测试（不联网）位于 `nov-oc/tests/`，`cd nov-oc && npm ci && npm test` 全绿（共 188 条：56 条 jsdom 整页回归 + 34 条纯规则单测 + 18 条排序纯函数单测 + 50 条生成器测试 + 12 条构建测试 + 14 条共享校验单测 + 4 条真实数据一致性测试；`npm test` 先跑 `build-userscript.mjs --check` 校验产物与 `src/` 同步）。
 - 参考仓库 `tz-org/Nov.OC-Script` 已归档、保持 private，历史未改写（P3 完成）。
 - **规则重构阶段 1 已完成（2027-01-01，#15/#16）**：统一口径写入 `docs/RULES.md`，架构与移除决策写入 ADR-0003/0004；`src/` 分层源码骨架与 `tools/build-userscript.mjs`（含 `--check`，已纳入 `npm test`）按 1.6.12 原样迁移落地；**#16 已落地（2027-01-01）**：`src/01-rules.js` 重写为 `RULES` 配置 + 纯判定函数（名称匹配四表并集并忽略 `MANAGER_CARE`、名单排除、CPR 归类/方向提示/禁用、空转档位、Join 描边矩阵与禁用、六态状态表、角标颜色数值），渲染与 applier 只消费规则层结论；Join title 只清理本脚本标记的值；失败/成功卡片选择器更新为 `failed___VeCWP` / `success___wyM7I`；新增 34 条纯规则单测（`tests/rules.test.js`）与 5 条 jsdom 集成测试。
 - **#19 脚本侧数据层四表化已落地（2027-01-01）**：`src/03-data.js` 拆分为拉取/校验/存储/加载/空默认值接口；表注册固定为四张表（`MANAGER_CARE` 不再注册，旧 GM 键 `novoc_MANAGER_CARE` 不再读取，旧制品多出的该键整包忽略）；「本地是否有缓存数据」统一为 `hasCachedTableData`（`shouldRefreshData` 与失败提示共用）；移除无用全局点击钩子 `window.__novocSyncClick`。状态条文案/颜色/定位/手动同步/冷却/加载态行为不变。
@@ -23,6 +24,8 @@
 - **#18 渲染与监听重构已落地（2027-01-01）**：`src/02-facts.js` 新增 `readCardFacts` 单一卡事实读取入口——每卡每轮只读一次 DOM（名称/等级/状态/倒计时/槽位及其可加入标记/CPR 归类/权重/提示/排班事实），覆盖层块、角标、Join 禁用/描边、排班红字与排序键全部消费同一份结论；`src/00-config.js` 增加处理轮次缓存（`beginProcessingRound`/`PROCESSING_ROUND`），页签识别与名称匹配每轮只算一次；`src/06-appliers.js` 以 `refreshCard` 收敛全量路径（applyOverlays/新卡批次经 `refreshCardsWithSortKeys`）与倒计时 tick 路径为同一刷新入口，移除 `applyCardOverlays` 与 `renderOverlay` 的重复角标应用路径；角标改为「更新或创建」（`ensureCornerBadge`），tick 不再先删后建；applier 收为显式列表 `SLOT_APPLIERS` 且幂等；`src/07-sort.js` 排序键由同一份 facts 预计算、比较不读 DOM，轮次外新卡补算自成小轮；监听生命周期保持：卡片移除即断开倒计时监听并归还卡片 ID、重新插入可重建（`ensureTimerObserver` 去重）。新增 2 条 jsdom 节点 identity 回归（tick 与全量刷新复用角标节点）。既有 162 条 + 新增 2 条共 164 条全绿，零用户可见行为变化。
 - **#21 测试门禁与文档收口已落地（2027-01-01）**：验收清单中的跨票端到端回归场景逐项盘点——既有测试已覆盖黄区 `<1天` 与恰 `2天` 黄边、等玩家文案与置顶组、排除名单仍置底、Unknown 不置顶红字保留、Completed 页签与失败/成功新哈希、Join title 归属与原生 disabled、新旧制品兼容、tick 角标节点复用；新增 1 条 jsdom 回归补齐「读不到 CPR（N/A）→ red 无方向提示 + Join 禁用带回收标记 + 描边恒红」（`tests/oc.test.js`，当前共 170 条全绿）。构建产物同步校验已确认在 `npm test` 内（`build-userscript.mjs --check` 先行）；`docs/RULES.md` 状态改为「已落地」并标注第 11 节全部实现，README 测试数量与阶段描述同步，脚本关键注释无过时标记。
 - 第 11 节可见变化已随 #16–#20 全部落地；文档与规则手册已随 #21 收口，`docs/RULES.md` 不再标注待实施。
+- **策略编辑器 T1 #25 已落地（2027-01-01）**：新增零依赖共享校验模块 `nov-oc/policy-editor/policy-schema.mjs`（浏览器原生 ESM 与 Node 共用，返回结构化错误/警告列表；语义警告不阻断）；`tools/build-data.mjs` 反向引用该模块，生成结果、校验失败不写制品与 50 条生成器测试语义不变；新增 14 条共享校验单测（`tests/policy-schema.test.mjs`）与 4 条真实仓库 `policy.json` / 官方快照 / `data.json` 离线一致性测试（`tests/data-consistency.test.mjs`，共 188 条全绿）；`nov-oc-ci.yml` 的 `nov-oc tests` 在 `npm test` 后追加只读在线 `node tools/build-data.mjs --check`。
+- **策略编辑器方案已定稿（2027-01-01）**：决策落盘于 ADR-0005 与 GLOSSARY（策略编辑器、待提交文件）；仓库 Pages 已开启且 Source 为 GitHub Actions。UI 原型（`scratch/policy-editor-prototype/`，throwaway 不提交）已完成 4 轮迭代并经确认；spec 已发布 [#24](https://github.com/tz-org/torn-script/issues/24)（`ready-for-agent`）；T1 #25 已落地，T2–T6 待实施；页面部署工作流尚未创建。
 
 ## 执行清单
 
@@ -41,6 +44,23 @@
 - [x] 阶段 2 渲染与监听重构：单卡事实只读一次、单一刷新入口、角标更新或创建（tick 不重建）、applier 列表化、排序键每卡算一次、observer 生命周期整理；零行为变化（已完成，见 #18）
 - [x] 阶段 3 数据层、状态条与移除管理员模式：数据层接口化与统一缓存判定、脚本表注册改四张表、移除脚本侧管理员模式残留（已随 #19 完成）；`data/policy.json` / `tools/build-data.mjs` / `data.json` 去 `MANAGER_CARE`（已随 #20 完成）；更新生成器 50 条测试、GLOSSARY/README；先发脚本再发四表制品
 - [x] 阶段 4 测试与文档收口：补齐规则单测与 jsdom 回归、`--check` 纳入 `npm test`、`docs/RULES.md` 与 README/脚本注释同步收口、输出变更摘要 + 风险点 + 回归场景（已完成，见 #21）
+
+## 策略编辑器执行清单（grilling 已定稿，T1 已完成）
+
+- [x] 决策落盘：ADR-0005、GLOSSARY（策略编辑器 / 待提交文件）、STATE/README 同步
+- [x] UI 原型（throwaway，4 轮迭代并确认：A 双栏、权重/无步进输入/绿黄色条、spawn 分组 + 难度徽标 + 前置链条 + 官方顺序、组折叠与滚动保持、可视化 diff 大弹窗、真实 Torn 拉取与模拟差异入口）
+- [x] spec 已发布（[#24](https://github.com/tz-org/torn-script/issues/24)，`ready-for-agent`）
+- [x] tickets 已发布（#25–#30，线性依赖 `#25 → #26 → #27 → #28 → #29 → #30`，全部 `ready-for-agent`；当前 frontier 为 #26）
+- [x] T1 #25：共享校验模块、生成器接入与校验门禁
+- [ ] T2 #26：只读浏览与 GitHub Pages 自动部署
+- [ ] T3 #27：三张策略表可视化编辑与校验
+- [ ] T4 #28：可视化导出确认与待提交文件
+- [ ] T5 #29：Torn API key 刷新官方快照
+- [ ] T6 #30：文档收口与端到端验证
+- [ ] `nov-oc/policy-editor/` 静态页面、共享校验模块、待提交文件导出（共享校验模块已随 #25 落地，页面待 #26 起实现）
+- [ ] `.github/workflows/nov-oc-pages.yml` 部署与 Pages 可用性验证
+- [x] 离线一致性测试与 PR 只读在线 `--check` 校验
+- [ ] 端到端验证：待提交文件 → 本地生成器 → 临时分支 PR → `nov-oc tests` → 合并
 
 ## 已知缺口
 

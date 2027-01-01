@@ -1,0 +1,443 @@
+// nov-oc 人工策略与官方快照的共享结构校验模块。
+//
+// 零依赖、标准 ESM：浏览器可由策略编辑器原生加载，Node 可由生成器与测试直接导入。
+// 返回值统一为结构化结果：
+//   { errors: Issue[], warnings: Issue[], ... }
+// Issue = { code, path, message }
+//   - errors 非空表示结构性错误（阻断，生成器拒绝、编辑器禁止导出）
+//   - warnings 只提示语义问题，不阻断
+//
+// 约定：
+//   - validateSnapshot(snapshot) 校验官方快照，并返回归一化目录 `ocs`
+//     （[{ name, norm, slots: [{ id, label, normLabel }] }]，岗位按 position_info.id 升序）。
+//   - validatePolicy(policy, snapshotOrOcs) 校验人工策略；第二个参数可以是官方快照原始响应，
+//     也可以是 validateSnapshot() 返回的 `ocs`；返回归一化后的 `policy`（无错误时非 null）。
+
+export const POLICY_TABLES = ['OC_NOT_DO', 'CPRRange', 'RESTRICTION_OC_LIST'];
+export const LIST_TABLES = ['OC_NOT_DO', 'RESTRICTION_OC_LIST'];
+export const RANGE_FIELDS = ['greenRange', 'yellowRange'];
+export const RANGE_VALUE_MIN = 0;
+export const RANGE_VALUE_MAX = 100;
+
+/** 归一化名称：转小写并去除非字母数字字符（OC 名与岗位 label 都按该结果配对）。 */
+export function normalizeName(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function issue(code, path, message) {
+  return { code, path, message };
+}
+
+function slotNumber(id) {
+  return Number(id.slice(1));
+}
+
+/**
+ * 校验官方快照结构并提取生成器/编辑器共用的归一化目录。
+ * 收集全部可继续检查的错误（非首错即停），errors[0] 与生成器既有报错顺序一致。
+ *
+ * @returns {{ errors: Array<{code:string,path:string,message:string}>, warnings: Array, ocs: Array }}
+ */
+export function validateSnapshot(snapshot) {
+  const errors = [];
+  const warnings = [];
+  const ocs = [];
+
+  if (!isPlainObject(snapshot)) {
+    errors.push(issue('snapshot.not_object', 'snapshot', '官方快照结构非法：顶层不是对象'));
+    return { errors, warnings, ocs };
+  }
+  if (!Array.isArray(snapshot.organizedcrimes)) {
+    errors.push(
+      issue('snapshot.organizedcrimes_missing', 'snapshot.organizedcrimes', '官方快照结构非法：缺少 organizedcrimes 数组'),
+    );
+    return { errors, warnings, ocs };
+  }
+  if (snapshot.organizedcrimes.length === 0) {
+    errors.push(
+      issue('snapshot.organizedcrimes_empty', 'snapshot.organizedcrimes', '官方快照结构非法：organizedcrimes 为空'),
+    );
+    return { errors, warnings, ocs };
+  }
+
+  const seenNames = new Map();
+
+  snapshot.organizedcrimes.forEach((oc, index) => {
+    const ocPath = `snapshot.organizedcrimes[${index}]`;
+    if (!isPlainObject(oc)) {
+      errors.push(
+        issue('snapshot.oc_not_object', ocPath, `官方快照结构非法：organizedcrimes[${index}] 不是对象`),
+      );
+      return;
+    }
+    if (typeof oc.name !== 'string' || oc.name.trim() === '') {
+      errors.push(
+        issue('snapshot.oc_name_missing', `${ocPath}.name`, `官方快照结构非法：organizedcrimes[${index}] 缺少有效 name`),
+      );
+      return;
+    }
+    const name = oc.name;
+    const norm = normalizeName(name);
+    if (norm === '') {
+      errors.push(
+        issue('snapshot.oc_name_empty', `${ocPath}.name`, `官方快照结构非法：OC 名称 "${name}" 归一化后为空`),
+      );
+      return;
+    }
+    if (seenNames.has(norm)) {
+      errors.push(
+        issue(
+          'snapshot.oc_name_duplicate',
+          `${ocPath}.name`,
+          `官方快照结构非法：OC 名称重复（归一化后）"${name}" 与 "${seenNames.get(norm)}"`,
+        ),
+      );
+      return;
+    }
+    seenNames.set(norm, name);
+
+    if (!Array.isArray(oc.slots) || oc.slots.length === 0) {
+      errors.push(
+        issue('snapshot.slots_missing', `${ocPath}.slots`, `官方快照结构非法：OC "${name}" 缺少 slots 或 slots 为空`),
+      );
+      return;
+    }
+
+    const seenLabels = new Set();
+    const seenIds = new Set();
+    const slots = [];
+    let slotsValid = true;
+
+    oc.slots.forEach((slot, slotIndex) => {
+      const where = `OC "${name}" 的 slots[${slotIndex}]`;
+      const slotPath = `${ocPath}.slots[${slotIndex}]`;
+      if (!isPlainObject(slot) || !isPlainObject(slot.position_info)) {
+        errors.push(
+          issue('snapshot.slot_position_info_missing', slotPath, `官方快照结构非法：${where} 缺少 position_info`),
+        );
+        slotsValid = false;
+        return;
+      }
+      const { id, label } = slot.position_info;
+
+      if (typeof id !== 'string' || !/^P\d+$/.test(id)) {
+        errors.push(
+          issue(
+            'snapshot.slot_id_invalid',
+            `${slotPath}.position_info.id`,
+            `官方快照结构非法：${where} 的 position_info.id 非法（应为 P1…Pn）`,
+          ),
+        );
+        slotsValid = false;
+      } else if (seenIds.has(id)) {
+        errors.push(
+          issue(
+            'snapshot.slot_id_duplicate',
+            `${slotPath}.position_info.id`,
+            `官方快照结构非法：${where} 的 position_info.id "${id}" 在同一 OC 内重复`,
+          ),
+        );
+        slotsValid = false;
+      } else {
+        seenIds.add(id);
+      }
+
+      if (typeof label !== 'string' || label.trim() === '') {
+        errors.push(
+          issue(
+            'snapshot.slot_label_missing',
+            `${slotPath}.position_info.label`,
+            `官方快照结构非法：${where} 缺少 position_info.label`,
+          ),
+        );
+        slotsValid = false;
+        return;
+      }
+      const normLabel = normalizeName(label);
+      if (normLabel === '') {
+        errors.push(
+          issue(
+            'snapshot.slot_label_empty',
+            `${slotPath}.position_info.label`,
+            `官方快照结构非法：${where} 的岗位 label "${label}" 归一化后为空`,
+          ),
+        );
+        slotsValid = false;
+        return;
+      }
+      if (seenLabels.has(normLabel)) {
+        errors.push(
+          issue(
+            'snapshot.slot_label_duplicate',
+            `${slotPath}.position_info.label`,
+            `官方快照结构非法：OC "${name}" 内岗位 label 重复（归一化后）"${label}"`,
+          ),
+        );
+        slotsValid = false;
+        return;
+      }
+      seenLabels.add(normLabel);
+      slots.push({ id, label, normLabel });
+    });
+
+    if (slotsValid) {
+      slots.sort((a, b) => slotNumber(a.id) - slotNumber(b.id));
+      ocs.push({ name, norm, slots });
+    }
+  });
+
+  return { errors, warnings, ocs };
+}
+
+function validateRangeField(range, where, path, errors) {
+  if (!Array.isArray(range) || range.length !== 2) {
+    errors.push(issue('policy.cpr_range_not_pair', path, `人工策略非法：${where} 必须是两个数值的数组`));
+    return null;
+  }
+  for (const value of range) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      errors.push(issue('policy.cpr_range_not_number', path, `人工策略非法：${where} 含非有限数字`));
+      return null;
+    }
+    if (value < RANGE_VALUE_MIN || value > RANGE_VALUE_MAX) {
+      errors.push(
+        issue(
+          'policy.cpr_range_out_of_bounds',
+          path,
+          `人工策略非法：${where} 的数值 ${value} 不在 [${RANGE_VALUE_MIN}, ${RANGE_VALUE_MAX}] 内`,
+        ),
+      );
+      return null;
+    }
+  }
+  return [range[0], range[1]];
+}
+
+/**
+ * 校验人工策略三张表，并返回归一化后的副本（无结构错误时非 null）。
+ * 第二个参数可以是官方快照原始响应，或 validateSnapshot() 返回的归一化目录 `ocs`。
+ * 语义问题（绿/黄区间倒置、黄区上限高于绿区上限）只进入 warnings，不阻断。
+ *
+ * @returns {{ errors: Array, warnings: Array, policy: object|null }}
+ */
+export function validatePolicy(policy, snapshotOrOcs) {
+  const errors = [];
+  const warnings = [];
+
+  const source = Array.isArray(snapshotOrOcs)
+    ? { errors: [], ocs: snapshotOrOcs }
+    : validateSnapshot(snapshotOrOcs);
+  if (source.errors.length > 0) {
+    // 快照本身不合法时先阻断快照错误，不再基于残缺目录产生级联的未知引用错误。
+    return { errors: [...source.errors], warnings: [], policy: null };
+  }
+  const ocByName = new Map(source.ocs.map((oc) => [oc.name, oc]));
+
+  if (!isPlainObject(policy)) {
+    errors.push(issue('policy.not_object', 'policy', '人工策略非法：顶层不是对象'));
+    return { errors, warnings, policy: null };
+  }
+
+  const actualKeys = Object.keys(policy);
+  const missing = POLICY_TABLES.filter((key) => !actualKeys.includes(key));
+  const extra = actualKeys.filter((key) => !POLICY_TABLES.includes(key));
+  if (missing.length > 0 || extra.length > 0) {
+    const parts = [];
+    if (missing.length > 0) parts.push(`缺少 ${missing.join('、')}`);
+    if (extra.length > 0) parts.push(`多出 ${extra.join('、')}`);
+    errors.push(
+      issue(
+        'policy.tables_invalid',
+        'policy',
+        `人工策略非法：顶层必须恰好包含 ${POLICY_TABLES.join('、')} 三张表（${parts.join('；')}）`,
+      ),
+    );
+  }
+
+  const lists = {};
+  for (const table of LIST_TABLES) {
+    if (!(table in policy)) continue;
+    const value = policy[table];
+    if (!Array.isArray(value)) {
+      errors.push(
+        issue('policy.list_not_array', `policy.${table}`, `人工策略非法：${table} 必须是字符串数组`),
+      );
+      lists[table] = null;
+      continue;
+    }
+    const seen = new Set();
+    const copied = [];
+    let valid = true;
+    value.forEach((item, index) => {
+      const itemPath = `policy.${table}[${index}]`;
+      if (typeof item !== 'string') {
+        errors.push(
+          issue('policy.list_item_not_string', itemPath, `人工策略非法：${table} 含非字符串元素`),
+        );
+        valid = false;
+        return;
+      }
+      if (!ocByName.has(item)) {
+        errors.push(
+          issue(
+            'policy.unknown_oc',
+            itemPath,
+            `人工策略非法：${table} 引用未知 OC 名 "${item}"（不在官方快照中）`,
+          ),
+        );
+        valid = false;
+        return;
+      }
+      if (seen.has(item)) {
+        errors.push(
+          issue('policy.duplicate_oc', itemPath, `人工策略非法：${table} 含重复 OC 名 "${item}"`),
+        );
+        valid = false;
+        return;
+      }
+      seen.add(item);
+      copied.push(item);
+    });
+    lists[table] = valid ? copied : null;
+  }
+
+  const normalizedCpr = {};
+  if ('CPRRange' in policy) {
+    const rawCpr = policy.CPRRange;
+    if (!isPlainObject(rawCpr)) {
+      errors.push(
+        issue('policy.cpr_not_object', 'policy.CPRRange', '人工策略非法：CPRRange 必须是对象'),
+      );
+    } else {
+      for (const [ocName, rawRoles] of Object.entries(rawCpr)) {
+        const ocPath = `policy.CPRRange[${JSON.stringify(ocName)}]`;
+        const oc = ocByName.get(ocName);
+        if (!oc) {
+          errors.push(
+            issue(
+              'policy.cpr_unknown_oc',
+              ocPath,
+              `人工策略非法：CPRRange 引用未知 OC 名 "${ocName}"（不在官方快照中）`,
+            ),
+          );
+          continue;
+        }
+        if (!isPlainObject(rawRoles)) {
+          errors.push(
+            issue(
+              'policy.cpr_roles_not_object',
+              ocPath,
+              `人工策略非法：CPRRange["${ocName}"] 必须是对象`,
+            ),
+          );
+          continue;
+        }
+        const officialLabels = new Set(oc.slots.map((slot) => slot.label));
+        const copiedRoles = {};
+        let rolesValid = true;
+        for (const [label, item] of Object.entries(rawRoles)) {
+          const itemPath = `${ocPath}[${JSON.stringify(label)}]`;
+          if (!officialLabels.has(label)) {
+            errors.push(
+              issue(
+                'policy.cpr_unknown_slot',
+                itemPath,
+                `人工策略非法：CPRRange["${ocName}"] 引用未知岗位 label "${label}"（不在官方快照中）`,
+              ),
+            );
+            rolesValid = false;
+            continue;
+          }
+          if (!isPlainObject(item)) {
+            errors.push(
+              issue(
+                'policy.cpr_range_not_object',
+                itemPath,
+                `人工策略非法：CPRRange["${ocName}"]["${label}"] 必须是对象`,
+              ),
+            );
+            rolesValid = false;
+            continue;
+          }
+          const itemKeys = Object.keys(item);
+          const invalidKeys =
+            itemKeys.length !== RANGE_FIELDS.length ||
+            RANGE_FIELDS.some((key) => !itemKeys.includes(key));
+          if (invalidKeys) {
+            errors.push(
+              issue(
+                'policy.cpr_range_keys_invalid',
+                itemPath,
+                `人工策略非法：CPRRange["${ocName}"]["${label}"] 必须且仅包含 greenRange 与 yellowRange`,
+              ),
+            );
+            rolesValid = false;
+            continue;
+          }
+          const green = validateRangeField(
+            item.greenRange,
+            `CPRRange["${ocName}"]["${label}"].greenRange`,
+            `${itemPath}.greenRange`,
+            errors,
+          );
+          const yellow = validateRangeField(
+            item.yellowRange,
+            `CPRRange["${ocName}"]["${label}"].yellowRange`,
+            `${itemPath}.yellowRange`,
+            errors,
+          );
+          if (green === null || yellow === null) {
+            rolesValid = false;
+            continue;
+          }
+          copiedRoles[label] = { greenRange: green, yellowRange: yellow };
+
+          const warnPrefix = `CPRRange["${ocName}"]["${label}"]：`;
+          if (green[0] > green[1]) {
+            warnings.push(
+              issue(
+                'policy.green_range_inverted',
+                `${itemPath}.greenRange`,
+                `${warnPrefix}绿区下限大于上限（脚本按空区间处理）`,
+              ),
+            );
+          }
+          if (yellow[0] > yellow[1]) {
+            warnings.push(
+              issue(
+                'policy.yellow_range_inverted',
+                `${itemPath}.yellowRange`,
+                `${warnPrefix}黄区下限大于上限（脚本按空区间处理）`,
+              ),
+            );
+          }
+          if (yellow[1] > green[1]) {
+            warnings.push(
+              issue(
+                'policy.yellow_above_green',
+                `${itemPath}.yellowRange`,
+                `${warnPrefix}黄区上限高于绿区上限（高分玩家会落入黄区并提示 CPR 过高）`,
+              ),
+            );
+          }
+        }
+        if (rolesValid) normalizedCpr[ocName] = copiedRoles;
+      }
+    }
+  }
+
+  const normalized =
+    errors.length === 0
+      ? {
+          OC_NOT_DO: lists.OC_NOT_DO,
+          CPRRange: normalizedCpr,
+          RESTRICTION_OC_LIST: lists.RESTRICTION_OC_LIST,
+        }
+      : null;
+
+  return { errors, warnings, policy: normalized };
+}

@@ -59,3 +59,10 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         working-directory: nov-oc
         run: npm test
+
+      # 只读在线校验：重新拉取权重并与已提交 data.json 比对，不写任何文件、不使用任何 secret。
+      # 上游权重源不可用时该步可能红，按已接受方案手动重跑。
+      - name: Verify data.json against upstream (read-only)
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: nov-oc
+        run: node tools/build-data.mjs --check
