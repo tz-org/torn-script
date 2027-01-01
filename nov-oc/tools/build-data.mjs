@@ -30,8 +30,6 @@ import {
   validateSnapshot,
 } from '../policy-editor/policy-schema.mjs';
 
-export { LIST_TABLES, POLICY_TABLES, normalizeName };
-
 export const WEIGHTS_URL = 'https://tornprobability.com:3000/api/GetRoleWeights';
 export const DEFAULT_TIMEOUT_MS = 15000;
 export const DEFAULT_RETRIES = 2;
