@@ -278,11 +278,9 @@ function tableOfTab(tab) {
   return null;
 }
 
-function ocItemTitle(entry, index, isChain) {
+function ocItemTitle(entry) {
   if (entry && !entry.inSnapshot) return '不在官方快照';
   if (entry && entry.prerequisite) return `前置：${entry.prerequisite}`;
-  if (isChain && index === 0) return '链条起点';
-  if (isChain && index > 0) return '链条成员';
   return '';
 }
 
@@ -306,15 +304,15 @@ function groupHeadHtml(group, collapsed, isSet, selectedLabel) {
 }
 
 function renderSidebarUnit(unit) {
-  const isChain = unit.members.length > 1;
-  const rows = unit.members
+  const isChain = unit.chain.length > 1;
+  const rows = unit.chain
     .map((name, index) => {
       const entry = state.catalog.byName.get(name);
       const slotRanges = cprSlotRanges(name);
       const set = slotRanges !== null;
       const meta = set ? `已设置 ${Object.keys(slotRanges).length} 岗位` : '未设置';
       const isChild = index > 0;
-      const title = ocItemTitle(entry, index, isChain);
+      const title = ocItemTitle(entry);
       return (
         `<button class="oc-item${state.selectedOC === name ? ' active' : ''}${
           isChild ? ' chain-child' : ''
@@ -332,7 +330,7 @@ function renderSidebarUnit(unit) {
   return (
     '<div class="chain-unit has-chain">' +
     '<div class="chain-head"><span class="chain-tagline">前置链条</span>' +
-    `<span class="chain-flow">${unit.members
+    `<span class="chain-flow">${unit.chain
       .map((name) => esc(name))
       .join(' <span class="arrow">→</span> ')}</span></div>` +
     rows +
@@ -359,22 +357,22 @@ function renderCprListContent() {
 
 function chainBoxHtml(ocName) {
   const unit = state.catalog.unitOf.get(ocName);
-  if (!unit || unit.members.length < 2) return '';
+  if (!unit || unit.chain.length < 2) return '';
   return (
     '<div class="chain-box">' +
     `<div class="chain-box-title">前置链条 · 按链首「${esc(
       unit.root,
     )}」的 spawn ${esc(unit.groupName)} 分组，整条链一起显示</div>` +
     '<div class="chain-track">' +
-    unit.members
-      .map((member, index) => {
-        const entry = state.catalog.byName.get(member);
+    unit.chain
+      .map((name, index) => {
+        const entry = state.catalog.byName.get(name);
         return (
           (index ? '<span class="chain-arrow">→</span>' : '') +
-          `<button class="chain-node${member === ocName ? ' on' : ''}" type="button" data-action="select-oc" data-oc="${esc(
-            member,
+          `<button class="chain-node${name === ocName ? ' on' : ''}" type="button" data-action="select-oc" data-oc="${esc(
+            name,
           )}">${difficultyBadge(entry ? entry.difficulty : null, true)}<span>${esc(
-            member,
+            name,
           )}</span></button>`
         );
       })
@@ -565,8 +563,8 @@ function renderDetail() {
 
 function renderListGroups(table, extras) {
   const list = listOfTable(table);
-  const memberSet = new Set(list);
-  const isSet = (name) => memberSet.has(name);
+  const listSet = new Set(list);
+  const isSet = (name) => listSet.has(name);
   const groups = filterCatalog(state.catalog, {
     spawnName: state.filter.spawnName,
     difficulty: state.filter.difficulty,
@@ -583,12 +581,12 @@ function renderListGroups(table, extras) {
       const units = group.units
         .map((unit) => ({
           ...unit,
-          members: unit.members.filter((name) => {
+          chain: unit.chain.filter((name) => {
             const entry = state.catalog.byName.get(name);
             return entry && entry.inSnapshot;
           }),
         }))
-        .filter((unit) => unit.members.length > 0);
+        .filter((unit) => unit.chain.length > 0);
       return { ...group, units };
     })
     .filter((group) => group.units.length > 0);
@@ -604,11 +602,11 @@ function renderListGroups(table, extras) {
           if (collapsed) return `<div class="list-group">${head}</div>`;
           const chips = [];
           for (const unit of group.units) {
-            unit.members.forEach((name, index) => {
+            unit.chain.forEach((name, index) => {
               const entry = state.catalog.byName.get(name);
-              const on = memberSet.has(name);
+              const on = listSet.has(name);
               const isChild = index > 0;
-              const title = ocItemTitle(entry, index, unit.members.length > 1);
+              const title = ocItemTitle(entry);
               chips.push(
                 `<button type="button" class="chip ${isNotDo ? 'chip-red' : 'chip-amber'}${
                   on ? ' on' : ''

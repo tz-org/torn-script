@@ -47,10 +47,10 @@ test('buildCatalog：按 spawn.name 分组，组与组内顺序遵循官方 API 
   assert.deepEqual(allSpawnNames(catalog), ['λ', 'Σ']);
   assert.equal(catalog.units.length, 3);
 
-  // 整条链归到链首（Root One）的 spawn 分组 λ，成员相邻，即使子节点自身的 spawn 不同
+  // 整条链归到链首（Root One）的 spawn 分组 λ，链式OC 相邻，即使子节点自身的 spawn 不同
   const lambda = catalog.groups[0];
   assert.deepEqual(
-    lambda.units.map((unit) => unit.members),
+    lambda.units.map((unit) => unit.chain),
     [['Root One', 'Child Two', 'Zed'], ['Other One']],
   );
   assert.equal(lambda.units[0].root, 'Root One');
@@ -60,10 +60,10 @@ test('buildCatalog：按 spawn.name 分组，组与组内顺序遵循官方 API 
   // Σ 组只剩独立 OC
   const sigma = catalog.groups[1];
   assert.deepEqual(
-    sigma.units.map((unit) => unit.members),
+    sigma.units.map((unit) => unit.chain),
     [['Sigma Root']],
   );
-  // 链条成员都能反查到同一 unit
+  // 链式OC 都能反查到同一 unit
   assert.equal(catalog.unitOf.get('Child Two'), catalog.unitOf.get('Root One'));
   assert.equal(catalog.unitOf.get('Zed').root, 'Root One');
   // 元数据与岗位
@@ -103,7 +103,7 @@ test('buildCatalog：策略孤儿引用归入末尾的未分类组并去重', ()
   assert.deepEqual(allSpawnNames(catalog), ['λ', UNCLASSIFIED_GROUP]);
   const group = catalog.groupByName.get(UNCLASSIFIED_GROUP);
   assert.deepEqual(
-    group.units.map((unit) => unit.members),
+    group.units.map((unit) => unit.chain),
     [['Ghost CPR'], ['Ghost List'], ['Ghost Restrict']],
   );
   assert.equal(group.units.every((unit) => unit.isOrphan), true);
@@ -147,14 +147,14 @@ test('filterCatalog：spawn/name、difficulty、名称搜索与已设置/未设�
     filterCatalog(catalog, { spawnName: 'Σ' }).map((group) => group.name),
     ['Σ'],
   );
-  // difficulty 命中链内成员时整条链保留
+  // difficulty 命中链式OC 时整条链保留
   const byDifficulty = filterCatalog(catalog, { difficulty: '5' });
   assert.deepEqual(byDifficulty.map((group) => group.name), ['λ']);
-  assert.deepEqual(byDifficulty[0].units[0].members, ['Root One', 'Child Two']);
+  assert.deepEqual(byDifficulty[0].units[0].chain, ['Root One', 'Child Two']);
   // 搜索命中链条子节点时整条链保留
   const byQuery = filterCatalog(catalog, { query: 'child' });
-  assert.deepEqual(byQuery[0].units[0].members, ['Root One', 'Child Two']);
-  // 已设置 / 未设置（按成员判断）
+  assert.deepEqual(byQuery[0].units[0].chain, ['Root One', 'Child Two']);
+  // 已设置 / 未设置（按链式OC判断）
   const onlySet = filterCatalog(catalog, { status: 'set', isSet: (name) => set.has(name) });
   assert.deepEqual(onlySet, [{ name: 'λ', level: 1, units: [catalog.units[0]] }]);
   const hasUnset = filterCatalog(catalog, { status: 'unset', isSet: (name) => set.has(name) });
@@ -191,22 +191,22 @@ test('真实快照：36 个 OC、161 个岗位、5 个 spawn 分组且链条相�
   assert.equal(catalog.orphans.length, 0);
   assert.deepEqual(allSpawnNames(catalog), ['λ', 'Σ', 'Φ', 'Ψ', 'Ω']);
 
-  // 链条整链归到链首的 spawn 分组，成员相邻
+  // 链条整链归到链首的 spawn 分组，链式OC 相邻
   const noReserve = catalog.unitOf.get('No Reserve');
-  assert.deepEqual(noReserve.members, ['No Reserve', 'Bidding War']);
+  assert.deepEqual(noReserve.chain, ['No Reserve', 'Bidding War']);
   assert.equal(noReserve.groupName, 'Φ');
   assert.equal(noReserve.spawn.name, 'Φ');
 
   const manifest = catalog.unitOf.get('Manifest Cruelty');
-  assert.deepEqual(manifest.members, ['Manifest Cruelty', 'Gone Fission', 'Crane Reaction']);
+  assert.deepEqual(manifest.chain, ['Manifest Cruelty', 'Gone Fission', 'Crane Reaction']);
   assert.equal(manifest.groupName, 'Ω');
 
   for (const group of catalog.groups) {
-    const flat = group.units.flatMap((unit) => unit.members);
+    const flat = group.units.flatMap((unit) => unit.chain);
     for (const unit of group.units) {
-      if (unit.members.length < 2) continue;
-      const start = flat.indexOf(unit.members[0]);
-      assert.deepEqual(flat.slice(start, start + unit.members.length), unit.members);
+      if (unit.chain.length < 2) continue;
+      const start = flat.indexOf(unit.chain[0]);
+      assert.deepEqual(flat.slice(start, start + unit.chain.length), unit.chain);
     }
   }
   // 官方 OC 的 difficulty 全部来自官方快照
