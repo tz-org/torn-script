@@ -20,6 +20,7 @@ import {
   getExportStatus,
   issuesForCprOc,
   issuesForCprSlot,
+  markExported,
   removeOcCpr,
   removeSlotRange,
   resetAll,
@@ -28,6 +29,13 @@ import {
   toggleListMembership,
   validateEditor,
 } from './editor.mjs';
+import {
+  buildPendingFile,
+  computeExportVisualDiff,
+  diffPolicyJson,
+  pendingFileName,
+  serializePendingFile,
+} from './export.mjs';
 import { formatWeight, getWeight } from './weights.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
@@ -41,6 +49,7 @@ const state = {
   selectedOC: null,
   filter: { spawnName: '', difficulty: '', query: '', status: 'all' },
   collapsedGroups: Object.create(null),
+  modal: null,
 };
 
 function esc(value) {
@@ -658,6 +667,371 @@ function renderListPanel(table) {
   );
 }
 
+/* ---------- 导出确认弹窗 ---------- */
+
+function formatNumberText(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : '—';
+}
+
+function rangeValuesHtml(range, previousRange) {
+  if (!Array.isArray(range) || range.length < 2) return '—';
+  const previous =
+    Array.isArray(previousRange) && previousRange.length === range.length ? previousRange : null;
+  return range
+    .slice(0, 2)
+    .map((value, index) => {
+      const changed = previous !== null && !Object.is(previous[index], value);
+      return `<span class="num${changed ? ' chg' : ''}">${esc(formatNumberText(value))}</span>`;
+    })
+    .join('–');
+}
+
+function miniBarHtml(item) {
+  const green = isPlainObject(item) && Array.isArray(item.greenRange) ? item.greenRange : null;
+  const yellow = isPlainObject(item) && Array.isArray(item.yellowRange) ? item.yellowRange : null;
+  return (
+    '<div class="mini-bar" title="绿段 = 绿区，黄段 = 黄区（0–100，重叠时绿在上层）">' +
+    `<span class="seg yellow"${segmentStyle(yellow)}></span>` +
+    `<span class="seg green"${segmentStyle(green)}></span>` +
+    '</div>'
+  );
+}
+
+function exportRangeNumbersHtml(item, previous) {
+  if (!isPlainObject(item)) return '<span class="vd-rng">—</span>';
+  const green = Array.isArray(item.greenRange) ? item.greenRange : null;
+  const yellow = Array.isArray(item.yellowRange) ? item.yellowRange : null;
+  const prevGreen = isPlainObject(previous) && Array.isArray(previous.greenRange) ? previous.greenRange : null;
+  const prevYellow =
+    isPlainObject(previous) && Array.isArray(previous.yellowRange) ? previous.yellowRange : null;
+  return (
+    `<span class="vd-rng g">绿 ${rangeValuesHtml(green, prevGreen)}</span>` +
+    `<span class="vd-rng y">黄 ${rangeValuesHtml(yellow, prevYellow)}</span>`
+  );
+}
+
+function exportSlotRowHtml(ocName, label, item, mode, badgeHtml = '') {
+  const tag = mode === 'new' ? '新' : '原';
+  return (
+    '<div class="vd-slot">' +
+    `<div class="vd-slot-head"><span class="vd-slot-label">${esc(label)}</span>${weightBadge(
+      ocName,
+      label,
+    )}${badgeHtml}</div>` +
+    `<div class="vd-barrow"><span class="tag${mode === 'new' ? ' new' : ''}">${tag}</span>${miniBarHtml(
+      item,
+    )}<span class="vd-rngs">${exportRangeNumbersHtml(item, null)}</span></div>` +
+    '</div>'
+  );
+}
+
+function exportChangedSlotHtml(ocName, label, before, after) {
+  return (
+    '<div class="vd-slot">' +
+    `<div class="vd-slot-head"><span class="vd-slot-label">${esc(label)}</span>${weightBadge(
+      ocName,
+      label,
+    )}<span class="vd-badge mod">修改区间</span></div>` +
+    `<div class="vd-barrow"><span class="tag">原</span>${miniBarHtml(
+      before,
+    )}<span class="vd-rngs">${exportRangeNumbersHtml(before, null)}</span></div>` +
+    `<div class="vd-barrow"><span class="tag new">新</span>${miniBarHtml(
+      after,
+    )}<span class="vd-rngs">${exportRangeNumbersHtml(after, before)}</span></div>` +
+    '</div>'
+  );
+}
+
+function exportOcCardHtml(name, kind, badgeText, bodyHtml, metaText) {
+  const entry = state.catalog ? state.catalog.byName.get(name) : null;
+  return (
+    `<div class="vd-card ${kind}">` +
+    '<div class="vd-card-head">' +
+    difficultyBadge(entry ? entry.difficulty : null, true) +
+    `<span class="vd-ocname">${esc(name)}</span>` +
+    `<span class="vd-badge ${kind}">${esc(badgeText)}</span>` +
+    (metaText ? `<span class="vd-card-meta">${esc(metaText)}</span>` : '') +
+    '</div>' +
+    `<div class="vd-card-body">${bodyHtml}</div>` +
+    '</div>'
+  );
+}
+
+function renderVisualPolicyDiffHtml(diff) {
+  if (!diff.hasChanges) return '<div class="vd-empty">策略无改动</div>';
+  let html = '';
+  const { ocAdded, ocRemoved, ocChanged } = diff.cpr;
+  if (ocAdded.length > 0 || ocChanged.length > 0 || ocRemoved.length > 0) {
+    const metas = [];
+    if (ocAdded.length > 0) metas.push(`新增 ${ocAdded.length} 个 OC`);
+    if (ocChanged.length > 0) metas.push(`修改 ${ocChanged.length} 个 OC`);
+    if (ocRemoved.length > 0) metas.push(`移除 ${ocRemoved.length} 个 OC`);
+    html +=
+      '<div class="vd-sec"><div class="vd-sec-head"><h4>CPR 区间</h4>' +
+      `<span>${esc(metas.join(' · '))}</span></div><div class="vd-cards">`;
+    for (const item of ocAdded) {
+      const labels = Object.keys(item.roles);
+      const body =
+        labels
+          .map((label) => exportSlotRowHtml(item.name, label, item.roles[label], 'new'))
+          .join('') || '<div class="vd-empty">没有岗位区间</div>';
+      html += exportOcCardHtml(item.name, 'add', '新增 OC', body, `${labels.length} 个岗位`);
+    }
+    for (const item of ocChanged) {
+      const body = item.slots
+        .map((slot) => {
+          if (slot.kind === 'added') {
+            return exportSlotRowHtml(
+              item.name,
+              slot.label,
+              slot.after,
+              'new',
+              '<span class="vd-badge add">新增岗位区间</span>',
+            );
+          }
+          if (slot.kind === 'removed') {
+            return exportSlotRowHtml(
+              item.name,
+              slot.label,
+              slot.before,
+              'old',
+              '<span class="vd-badge del">移除岗位区间</span>',
+            );
+          }
+          return exportChangedSlotHtml(item.name, slot.label, slot.before, slot.after);
+        })
+        .join('');
+      const metaText =
+        item.unchangedCount > 0 ? `其余 ${item.unchangedCount} 个岗位未变` : '全部岗位有改动';
+      html += exportOcCardHtml(item.name, 'mod', `修改 ${item.slots.length} 个岗位`, body, metaText);
+    }
+    for (const item of ocRemoved) {
+      const labels = Object.keys(item.roles);
+      const body =
+        labels
+          .map((label) => exportSlotRowHtml(item.name, label, item.roles[label], 'old'))
+          .join('') || '<div class="vd-empty">没有岗位区间</div>';
+      html += exportOcCardHtml(item.name, 'del', '移除 OC', body, `${labels.length} 个岗位`);
+    }
+    html += '</div></div>';
+  }
+  if (diff.lists.length > 0) {
+    html +=
+      '<div class="vd-sec"><div class="vd-sec-head"><h4>名单</h4><span>绿色 + = 加入，红色 − = 移出</span></div><div class="vd-listrows">' +
+      diff.lists
+        .map(
+          (list) =>
+            '<div class="vd-listrow">' +
+            `<span class="vd-listlabel">${esc(list.label)}</span>` +
+            '<div class="vd-chips">' +
+            list.added.map((name) => `<span class="vd-chip add">${esc(name)}</span>`).join('') +
+            list.removed.map((name) => `<span class="vd-chip del">${esc(name)}</span>`).join('') +
+            '</div></div>',
+        )
+        .join('') +
+      '</div></div>';
+  }
+  return html;
+}
+
+function renderRawDiffHtml(raw) {
+  return raw.lines
+    .map((line) => {
+      const sign =
+        line.type === 'add' ? '+' : line.type === 'del' ? '-' : line.type === 'skip' ? '…' : ' ';
+      const cls = line.type === 'same' ? 'ctx' : line.type;
+      return `<div class="diff-line ${cls}"><span class="sign">${sign}</span><span>${esc(
+        line.text === '' ? ' ' : line.text,
+      )}</span></div>`;
+    })
+    .join('');
+}
+
+function renderOverviewPills(diff, snapshotChanged) {
+  const counts = diff.counts;
+  const out = [];
+  if (counts.ocAdded > 0) {
+    out.push(`<span class="vd-pill add">CPR 新增 OC ${counts.ocAdded}</span>`);
+  }
+  if (counts.slotChanged > 0) {
+    out.push(`<span class="vd-pill mod">CPR 修改岗位 ${counts.slotChanged}</span>`);
+  }
+  if (counts.slotAdded > 0) {
+    out.push(`<span class="vd-pill add">CPR 新增岗位 ${counts.slotAdded}</span>`);
+  }
+  if (counts.slotRemoved > 0) {
+    out.push(`<span class="vd-pill del">CPR 移除岗位 ${counts.slotRemoved}</span>`);
+  }
+  if (counts.ocRemoved > 0) {
+    out.push(`<span class="vd-pill del">CPR 移除 OC ${counts.ocRemoved}</span>`);
+  }
+  if (counts.listAdded > 0 || counts.listRemoved > 0) {
+    out.push(
+      `<span class="vd-pill mod">名单 +${counts.listAdded} / -${counts.listRemoved}</span>`,
+    );
+  }
+  if (snapshotChanged) out.push('<span class="vd-pill snap">快照刷新</span>');
+  if (out.length === 0) out.push('<span class="vd-pill">尚无改动</span>');
+  return out.join('');
+}
+
+function exportCountsText(counts) {
+  const parts = [];
+  if (counts.ocAdded > 0) parts.push(`新增 ${counts.ocAdded} 个 OC`);
+  if (counts.slotChanged > 0) parts.push(`修改 ${counts.slotChanged} 个岗位区间`);
+  if (counts.slotAdded > 0) parts.push(`新增 ${counts.slotAdded} 个岗位区间`);
+  if (counts.slotRemoved > 0) parts.push(`移除 ${counts.slotRemoved} 个岗位区间`);
+  if (counts.ocRemoved > 0) parts.push(`移除 ${counts.ocRemoved} 个 OC`);
+  if (counts.listAdded > 0 || counts.listRemoved > 0) {
+    parts.push(`名单 +${counts.listAdded} / -${counts.listRemoved}`);
+  }
+  return parts.join(' · ') || '未改动';
+}
+
+function renderExportModalHtml() {
+  const validation = currentValidation();
+  const blocked = validation.errors.length > 0;
+  const summary = computeChangeSummary(state.editor);
+  const dirtyCount = summary.dirtyCount;
+  const visual = computeExportVisualDiff(state.editor.baselinePolicy, state.editor.policy);
+  const raw = diffPolicyJson(state.editor.baselinePolicy, state.editor.policy);
+  const snapshotChanged = state.editor.snapshotRefreshed;
+
+  const blockedBanner = blocked
+    ? '<div class="banner bad modal-blocking" data-modal-blocking><b>无法导出：存在 ' +
+      validation.errors.length +
+      ' 项阻断原因，请先修正后再导出：</b><ul class="blocked-list">' +
+      validation.errors.map((item) => `<li>${esc(item.message)}</li>`).join('') +
+      '</ul></div>'
+    : '';
+  const warningBanner =
+    validation.warnings.length > 0
+      ? '<div class="banner warn"><b>语义警告 ' +
+        validation.warnings.length +
+        ' 项（不阻断导出）：</b>' +
+        esc(warningsPreviewText(validation.warnings)) +
+        '</div>'
+      : '';
+  const snapshotSection = snapshotChanged
+    ? '<div class="vd-sec"><div class="vd-sec-head"><h4>官方快照（torn-organizedcrimes.json）</h4><span>已刷新并应用</span></div>' +
+      '<div class="vd-empty">待提交文件将包含完整的新官方快照（snapshot 字段，官方原始响应不裁剪）；快照差异已在刷新确认时展示。</div></div>'
+    : '';
+  const rawDetails =
+    raw.adds > 0 || raw.dels > 0
+      ? '<details class="raw-diff"><summary>查看原始 JSON 差异（policy.json，+' +
+        raw.adds +
+        ' / -' +
+        raw.dels +
+        ' 行）</summary><div class="diff-view">' +
+        renderRawDiffHtml(raw) +
+        '</div></details>'
+      : '';
+  const confirmLabel = blocked
+    ? '无法导出'
+    : dirtyCount === 0
+      ? '没有可导出的改动'
+      : '确认导出并下载';
+  const confirmDisabled = blocked || dirtyCount === 0;
+  const body =
+    `<div class="vd-overview" data-modal-overview>${renderOverviewPills(visual, snapshotChanged)}</div>` +
+    blockedBanner +
+    warningBanner +
+    '<div class="vd-sec"><div class="vd-sec-head"><h4>策略改动（policy.json）</h4><span>' +
+    esc(exportCountsText(visual.counts)) +
+    '</span></div>' +
+    renderVisualPolicyDiffHtml(visual) +
+    '</div>' +
+    snapshotSection +
+    rawDetails +
+    '<div class="confirm-note"><span>确认后将下载带 UTC 时间戳的待提交文件 <b>nov-oc-policy-change-&lt;UTC 时间&gt;.json</b>：包含完整的新 <b>policy.json</b>' +
+    (snapshotChanged ? ' 与完整官方快照' : '') +
+    '，不含任何密钥或运行态字段；请交给维护者或 agent 应用后再运行生成器，并与 <b>data.json</b> 一并提交 PR。</span></div>';
+  const foot =
+    '<button class="btn ghost" type="button" data-action="close-modal">取消</button>' +
+    `<button class="btn primary" type="button" data-action="confirm-export" data-modal-confirm${
+      confirmDisabled ? ' disabled' : ''
+    }>${confirmLabel}</button>`;
+  return (
+    '<div class="modal-overlay" data-overlay="1">' +
+    '<div class="modal wide" role="dialog" aria-modal="true" aria-label="确认导出待提交文件">' +
+    '<div class="modal-head"><h2>确认导出 · 待提交文件</h2>' +
+    '<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div>' +
+    `<div class="modal-body">${body}</div>` +
+    `<div class="modal-foot">${foot}</div>` +
+    '</div></div>'
+  );
+}
+
+function renderModal() {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+  if (!state.modal || state.modal.type !== 'export') {
+    root.innerHTML = '';
+    return;
+  }
+  root.innerHTML = renderExportModalHtml();
+}
+
+function openExportModal() {
+  if (state.phase !== 'ready' || !state.editor) return;
+  state.modal = { type: 'export' };
+  renderModal();
+}
+
+function closeModal() {
+  if (!state.modal) return;
+  state.modal = null;
+  renderModal();
+}
+
+function triggerDownload(fileName, text) {
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function handleConfirmExport() {
+  if (state.phase !== 'ready' || !state.editor) return;
+  const validation = currentValidation();
+  const summary = computeChangeSummary(state.editor);
+  if (validation.errors.length > 0 || summary.dirtyCount === 0) {
+    renderModal();
+    return;
+  }
+  const bundle = buildPendingFile(state.editor, { exportedAt: new Date() });
+  const text = serializePendingFile(bundle);
+  const fileName = pendingFileName(bundle.exportedAt);
+  triggerDownload(fileName, text);
+  state.editor = markExported(state.editor);
+  state.modal = null;
+  renderModal();
+  refreshLiveStatus();
+  showToast(`已导出 ${fileName}（状态：已导出 · 等待提交）`);
+}
+
+function handleModalClick(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  if (target.matches('[data-overlay="1"]')) {
+    closeModal();
+    return;
+  }
+  const actionTarget = target.closest('[data-action]');
+  if (!actionTarget) return;
+  if (actionTarget.dataset.action === 'close-modal') {
+    closeModal();
+  } else if (actionTarget.dataset.action === 'confirm-export') {
+    if (!actionTarget.disabled) handleConfirmExport();
+  }
+}
+
 /* ---------- 页签与页面骨架 ---------- */
 
 function renderTabBody() {
@@ -720,7 +1094,17 @@ function renderSummaryActions() {
     `<span class="top-meta">${state.catalog.officialOcs.length} 个 OC · ${officialSlotCount()} 个官方岗位</span>` +
     pill +
     resetSnapshotButton +
-    '<button class="btn ghost" type="button" data-action="reset-all">放弃全部改动</button>'
+    '<button class="btn ghost" type="button" data-action="reset-all">放弃全部改动</button>' +
+    '<button class="btn primary" type="button" data-action="open-export">导出待提交文件</button>'
+  );
+}
+
+function warningsPreviewText(warnings) {
+  return (
+    warnings
+      .slice(0, 3)
+      .map((item) => item.message)
+      .join('；') + (warnings.length > 3 ? ` …等共 ${warnings.length} 项` : '')
   );
 }
 
@@ -737,13 +1121,10 @@ function renderStatusBanners() {
   const validation = currentValidation();
   if (validation.warnings.length > 0) {
     const warnings = validation.warnings;
-    const preview =
-      warnings
-        .slice(0, 3)
-        .map((item) => esc(item.message))
-        .join('；') + (warnings.length > 3 ? ` …等共 ${warnings.length} 项` : '');
     banners.push(
-      `<div class="banner warn" data-banner="validation-warnings"><span><b>语义警告 ${warnings.length} 项（不阻断导出）：</b>${preview}</span></div>`,
+      `<div class="banner warn" data-banner="validation-warnings"><span><b>语义警告 ${warnings.length} 项（不阻断导出）：</b>${esc(
+        warningsPreviewText(warnings),
+      )}</span></div>`,
     );
   }
   if (validation.errors.length > 0) {
@@ -1006,6 +1387,8 @@ function handleResetSnapshot() {
 async function load() {
   state.phase = 'loading';
   state.error = null;
+  state.modal = null;
+  renderModal();
   renderRoot();
 
   let result;
@@ -1083,6 +1466,8 @@ function handleClick(event) {
     handleResetAll();
   } else if (action === 'reset-snapshot') {
     handleResetSnapshot();
+  } else if (action === 'open-export') {
+    openExportModal();
   }
 }
 
@@ -1132,4 +1517,9 @@ if (app) {
   app.addEventListener('input', handleInput);
   app.addEventListener('change', handleChange);
 }
+const modalRoot = document.getElementById('modal-root');
+if (modalRoot) modalRoot.addEventListener('click', handleModalClick);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.modal) closeModal();
+});
 load();
