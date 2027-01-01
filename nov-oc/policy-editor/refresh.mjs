@@ -11,7 +11,13 @@
 //   - checkCandidateSnapshotReferences 返回候选快照下当前策略的失效引用清单（纯数据，供界面渲染）。
 
 import { checkPolicyReferences, cloneDeep } from './editor.mjs';
-import { LIST_TABLES, TABLE_LABELS, normalizeName, validateSnapshot } from './policy-schema.mjs';
+import {
+  LIST_TABLES,
+  TABLE_LABELS,
+  TABLE_NAMES,
+  normalizeName,
+  validateSnapshot,
+} from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
 
 export const TORN_API_URL = 'https://api.torn.com/v2/torn/organizedcrimes';
@@ -484,7 +490,7 @@ export function checkCandidateSnapshotReferences(policy, snapshot) {
     issues.push({
       kind: 'cpr_unknown_oc',
       oc,
-      message: `CPRRange 引用了新快照中不存在的 OC「${oc}」`,
+      message: `${TABLE_NAMES.CPRRange} 引用了新快照中不存在的 OC「${oc}」`,
     });
   }
   for (const item of references.cprUnknownSlots) {
@@ -492,7 +498,7 @@ export function checkCandidateSnapshotReferences(policy, snapshot) {
       kind: 'cpr_unknown_slot',
       oc: item.oc,
       label: item.label,
-      message: `CPRRange「${item.oc}」引用了新快照中不存在的岗位「${item.label}」`,
+      message: `${TABLE_NAMES.CPRRange}「${item.oc}」引用了新快照中不存在的岗位「${item.label}」`,
     });
   }
   for (const table of LIST_TABLES) {

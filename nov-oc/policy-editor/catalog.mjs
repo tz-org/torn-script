@@ -8,7 +8,7 @@
 //   - 带 prerequisite 的 OC 整条链归到链首 OC 的 spawn 分组，链式OC 在组内相邻。
 //   - 人工策略中引用了但不在官方快照内的标准 OC 名（孤儿）统一归入末尾的「未分类」组。
 
-import { normalizeName, validateSnapshot } from './policy-schema.mjs';
+import { LIST_TABLES, TABLE_NAMES, normalizeName, validateSnapshot } from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
 
 export const UNCLASSIFIED_GROUP = '未分类';
@@ -43,10 +43,10 @@ export function collectPolicyOrphanNames(policy, officialNames) {
     names.push(name);
   };
   if (isPlainObject(policy)) {
-    if (isPlainObject(policy.CPRRange)) {
-      for (const name of Object.keys(policy.CPRRange)) add(name);
+    if (isPlainObject(policy[TABLE_NAMES.CPRRange])) {
+      for (const name of Object.keys(policy[TABLE_NAMES.CPRRange])) add(name);
     }
-    for (const table of ['OC_NOT_DO', 'RESTRICTION_OC_LIST']) {
+    for (const table of LIST_TABLES) {
       if (Array.isArray(policy[table])) {
         for (const name of policy[table]) add(name);
       }

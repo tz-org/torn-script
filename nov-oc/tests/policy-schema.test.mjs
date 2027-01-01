@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LIST_TABLES,
   POLICY_TABLES,
+  TABLE_LABELS,
   validatePolicy,
   validateSnapshot,
 } from '../policy-editor/policy-schema.mjs';
@@ -23,6 +25,16 @@ function makeSnapshot(ocs) {
     })),
   };
 }
+
+test('共享常量：策略表顺序、名单表名与表中文名单一声明', () => {
+  assert.deepEqual(POLICY_TABLES, ['OC_NOT_DO', 'CPRRange', 'RESTRICTION_OC_LIST']);
+  assert.deepEqual(LIST_TABLES, ['OC_NOT_DO', 'RESTRICTION_OC_LIST']);
+  assert.deepEqual(TABLE_LABELS, {
+    OC_NOT_DO: '不参与名单',
+    CPRRange: 'CPR 区间',
+    RESTRICTION_OC_LIST: '限制名单',
+  });
+});
 
 test('validateSnapshot：合法快照通过并保留 API 原始岗位顺序与槽位编号', () => {
   const snapshot = makeSnapshot([

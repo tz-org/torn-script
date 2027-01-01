@@ -9,7 +9,13 @@
 //   - 序列化：2 空格缩进、LF 换行、末尾换行；文件名使用 UTC 时间戳。
 
 import { cloneDeep, computePolicyDiff } from './editor.mjs';
-import { LIST_TABLES, POLICY_TABLES, TABLE_LABELS, validateSnapshot } from './policy-schema.mjs';
+import {
+  LIST_TABLES,
+  POLICY_TABLES,
+  TABLE_LABELS,
+  TABLE_NAMES,
+  validateSnapshot,
+} from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
 
 export const PENDING_FILE_FORMAT_VERSION = 1;
@@ -52,9 +58,13 @@ export function orderPolicyForExport(baselinePolicy, currentPolicy, snapshot) {
 
   const ordered = {};
   for (const table of PENDING_TABLE_ORDER) {
-    if (table === 'CPRRange') {
-      const baseCpr = isPlainObject(base.CPRRange) ? base.CPRRange : {};
-      const curCpr = isPlainObject(current.CPRRange) ? current.CPRRange : {};
+    if (table === TABLE_NAMES.CPRRange) {
+      const baseCpr = isPlainObject(base[TABLE_NAMES.CPRRange])
+        ? base[TABLE_NAMES.CPRRange]
+        : {};
+      const curCpr = isPlainObject(current[TABLE_NAMES.CPRRange])
+        ? current[TABLE_NAMES.CPRRange]
+        : {};
       const ocNames = orderKeys(Object.keys(baseCpr), Object.keys(curCpr), ocOrder);
       const cpr = {};
       for (const ocName of ocNames) {
@@ -73,7 +83,7 @@ export function orderPolicyForExport(baselinePolicy, currentPolicy, snapshot) {
         for (const label of labels) orderedRoles[label] = cloneDeep(roles[label]);
         cpr[ocName] = orderedRoles;
       }
-      ordered.CPRRange = cpr;
+      ordered[table] = cpr;
       continue;
     }
 
@@ -137,8 +147,10 @@ export function computeExportVisualDiff(baselinePolicy, currentPolicy) {
   const base = isPlainObject(baselinePolicy) ? baselinePolicy : {};
   const current = isPlainObject(currentPolicy) ? currentPolicy : {};
   const diff = computePolicyDiff(base, current);
-  const baseCpr = isPlainObject(base.CPRRange) ? base.CPRRange : {};
-  const curCpr = isPlainObject(current.CPRRange) ? current.CPRRange : {};
+  const baseCpr = isPlainObject(base[TABLE_NAMES.CPRRange]) ? base[TABLE_NAMES.CPRRange] : {};
+  const curCpr = isPlainObject(current[TABLE_NAMES.CPRRange])
+    ? current[TABLE_NAMES.CPRRange]
+    : {};
 
   const addedByOc = new Map();
   const changedByOc = new Map();
