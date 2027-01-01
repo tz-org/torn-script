@@ -15,10 +15,10 @@ Torn 派系犯罪卡片简化显示脚本（Tampermonkey userscript）及其数�
 - `docs/STATE.md`：当前状态、P1–P6 与规则重构阶段 1–4 执行清单与已知缺口。
 - `docs/1.7/`：1.7 历史需求文档（[文件1-功能需求文档](docs/1.7/文件1-功能需求文档.md)、[文件2-优化建议文档](docs/1.7/文件2-优化建议文档.md)、[文件3-后续工作计划文档](docs/1.7/文件3-后续工作计划文档.md)）及 `界面元素参考/` 下的两份页面存档。属历史资料，与现行决策冲突处以 `docs/adr/` 与 `docs/RULES.md` 为准；业务规则里的“橙”即现行统一的“黄”；`文件3` 中的 `file:///...1.6.5.user.js#L...` 链接指向旧版脚本的本地绝对路径，仅作历史留档。
 - `docs/agents/`：Agent 工作约定（issue 跟踪、分类标签、领域文档）。
-- `tests/`：离线回归测试（共 204 条：56 条 jsdom 整页回归 `tests/oc.test.js`（夹具 `tests/harness.js`、`tests/fixtures/oc-page.html`）；34 条纯规则单测 `tests/rules.test.js`（加载器 `tests/rules-loader.js`）；18 条排序纯函数单测 `tests/sort-rules.test.js`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`；12 条用户脚本构建测试 `tests/build-userscript.test.mjs`；14 条共享校验单测 `tests/policy-schema.test.mjs`；4 条真实数据一致性测试 `tests/data-consistency.test.mjs`；7 条编辑器目录纯逻辑单测 `tests/policy-editor-catalog.test.mjs`；9 条编辑器基线加载与权重单测 `tests/policy-editor-baseline.test.mjs`）。测试均不联网。
+- `tests/`：离线回归测试（共 219 条：56 条 jsdom 整页回归 `tests/oc.test.js`（夹具 `tests/harness.js`、`tests/fixtures/oc-page.html`）；34 条纯规则单测 `tests/rules.test.js`（加载器 `tests/rules-loader.js`）；18 条排序纯函数单测 `tests/sort-rules.test.js`；50 条生成器测试 `tests/build-data.test.mjs`，权重夹具 `tests/fixtures/tp-role-weights.json`；12 条用户脚本构建测试 `tests/build-userscript.test.mjs`；14 条共享校验单测 `tests/policy-schema.test.mjs`；4 条真实数据一致性测试 `tests/data-consistency.test.mjs`；7 条编辑器目录纯逻辑单测 `tests/policy-editor-catalog.test.mjs`；9 条编辑器基线加载与权重单测 `tests/policy-editor-baseline.test.mjs`；15 条编辑器编辑纯逻辑单测 `tests/policy-editor-editor.test.mjs`）。测试均不联网。
 - `tools/build-userscript.mjs`：用户脚本构建器（Node ≥ 18、零运行时依赖）；按固定顺序拼接 `src/` 为 `nov-oc.user.js`，支持 `--check` 校验产物与源码同步。
 - `policy-editor/policy-schema.mjs`：**生成器** 与 **策略编辑器** 共用的零依赖结构校验模块（浏览器原生 ESM、Node 可直接导入）；校验人工策略与官方快照，返回结构化错误/警告列表（语义警告不阻断）。
-- `policy-editor/`：**策略编辑器** 静态页面（零构建、浏览器原生 ESM、零运行时依赖、无外部 CDN/字体、无 GitHub 凭证）；当前已实现只读浏览（从 `main` 的 raw 地址读取人工策略、官方快照与 `data.json` 的 `INFLUENCE` 权重），`app.mjs` 负责界面，`catalog.mjs` / `weights.mjs` / `baseline.mjs` 为 Node 可直接导入的纯逻辑。
+- `policy-editor/`：**策略编辑器** 静态页面（零构建、浏览器原生 ESM、零运行时依赖、无外部 CDN/字体、无 GitHub 凭证）；当前已实现三张策略表的可视化编辑与校验（从 `main` 的 raw 地址读取人工策略、官方快照与 `data.json` 的 `INFLUENCE` 权重；`CPRRange` 未设置不自动补全、显式添加预填绿 65–100 / 黄 0–0，岗位行可改四个区间值并实时显示绿/黄色条、就地显示结构性错误与语义警告，两张名单仅从当前快照标准 OC 名切换，已选失效项单独列出并阻断；顶部显示未导出改动数与阻断原因，可放弃全部改动恢复 `main` 基线，快照已刷新时提供还原快照）。`app.mjs` 负责界面，`catalog.mjs` / `weights.mjs` / `baseline.mjs` / `editor.mjs` 为 Node 可直接导入的纯逻辑；导出下载（T4）与 Torn 刷新（T5）待后续票接入。
 - `.github/workflows/nov-oc-pages.yml`：策略编辑器 Pages 部署工作流（`main` 上编辑器目录或工作流文件变化及手动触发时，以最小权限发布 `nov-oc/policy-editor/`）。
 - `package.json` / `package-lock.json`：仅测试期依赖（jsdom），提供 `npm ci` / `npm test`。
 
@@ -46,7 +46,7 @@ cd nov-oc
 npm ci                              # 安装测试期依赖（仅 jsdom）
 npm run build                       # 由 src/ 重新生成 nov-oc.user.js
 npm run check                       # 校验 nov-oc.user.js 与 src/ 同步（忽略换行符/BOM 差异）
-npm test                            # 先做构建同步校验，再运行全部测试（共 204 条）
+npm test                            # 先做构建同步校验，再运行全部测试（共 219 条）
 ```
 
 生成器命令：

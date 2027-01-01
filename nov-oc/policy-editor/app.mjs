@@ -1,5 +1,5 @@
-// nov-oc 策略编辑器：只读浏览页面（浏览器原生 ESM，零运行时依赖）。
-// 基线从 main 的 raw 地址读取，校验与展示纯逻辑见 catalog.mjs / weights.mjs / baseline.mjs。
+// nov-oc 策略编辑器：三张策略表可视化编辑页面（浏览器原生 ESM，零运行时依赖）。
+// 基线从 main 的 raw 地址读取，校验与展示纯逻辑见 catalog.mjs / weights.mjs / baseline.mjs / editor.mjs。
 
 import { loadBaseline, loadWeights } from './baseline.mjs';
 import {
@@ -10,6 +10,24 @@ import {
   countGroupMembers,
   filterCatalog,
 } from './catalog.mjs';
+import {
+  addOcCpr,
+  addSlotRange,
+  checkPolicyReferences,
+  computeChangeSummary,
+  createEditorState,
+  formatRangeInput,
+  getExportStatus,
+  issuesForCprOc,
+  issuesForCprSlot,
+  removeOcCpr,
+  removeSlotRange,
+  resetAll,
+  resetSnapshot,
+  setRangeValue,
+  toggleListMembership,
+  validateEditor,
+} from './editor.mjs';
 import { formatWeight, getWeight } from './weights.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
@@ -17,8 +35,8 @@ const state = {
   phase: 'loading',
   error: null,
   baseline: null,
+  editor: null,
   catalog: null,
-  view: { cpr: {}, notDo: [], restrict: [] },
   tab: 'cpr',
   selectedOC: null,
   filter: { spawnName: '', difficulty: '', query: '', status: 'all' },
@@ -33,22 +51,31 @@ function esc(value) {
     .replace(/"/g, '&quot;');
 }
 
-/* ---------- 基线视图 ---------- */
+/* ---------- 编辑状态辅助 ---------- */
 
-function refreshView() {
-  const policy = state.baseline ? state.baseline.policy : null;
-  state.view = {
-    cpr: isPlainObject(policy) && isPlainObject(policy.CPRRange) ? policy.CPRRange : {},
-    notDo: isPlainObject(policy) && Array.isArray(policy.OC_NOT_DO) ? policy.OC_NOT_DO : [],
-    restrict:
-      isPlainObject(policy) && Array.isArray(policy.RESTRICTION_OC_LIST)
-        ? policy.RESTRICTION_OC_LIST
-        : [],
-  };
+function rebuildCatalog() {
+  state.catalog = buildCatalog(state.editor.snapshot, state.editor.policy);
+}
+
+function currentValidation() {
+  return validateEditor(state.editor);
+}
+
+function ensureSelectionValid() {
+  if (!state.catalog) return;
+  if (state.selectedOC && state.catalog.byName.has(state.selectedOC)) return;
+  const cpr = state.editor.policy.CPRRange;
+  const cprNames = isPlainObject(cpr) ? Object.keys(cpr) : [];
+  state.selectedOC =
+    cprNames.find((name) => state.catalog.byName.has(name)) ||
+    (state.catalog.officialOcs[0] ? state.catalog.officialOcs[0].name : null) ||
+    (state.catalog.orphans[0] ? state.catalog.orphans[0].name : null);
 }
 
 function cprSlotRanges(name) {
-  const slotRanges = state.view.cpr[name];
+  const cpr = state.editor.policy.CPRRange;
+  if (!isPlainObject(cpr) || !Object.prototype.hasOwnProperty.call(cpr, name)) return null;
+  const slotRanges = cpr[name];
   return isPlainObject(slotRanges) ? slotRanges : null;
 }
 
@@ -56,8 +83,18 @@ function hasCpr(name) {
   return cprSlotRanges(name) !== null;
 }
 
+function listOfTable(table) {
+  const list = state.editor.policy[table];
+  return Array.isArray(list) ? list : [];
+}
+
 function officialSlotCount() {
   return state.catalog.officialOcs.reduce((sum, oc) => sum + oc.slots.length, 0);
+}
+
+function getUnknownListEntries(table) {
+  const refs = checkPolicyReferences(state.editor.policy, state.editor.snapshot);
+  return refs.listUnknown[table] || [];
 }
 
 /* ---------- 通用展示 ---------- */
@@ -80,45 +117,78 @@ function weightBadge(ocName, slotLabel) {
   )}（界面取整显示）">权重<b>${esc(formatWeight(weight))}</b></span>`;
 }
 
+function slotTagHtml(ocName, label) {
+  const weight = getWeight(state.baseline.weights, ocName, label);
+  return `<span class="slot-tag">${esc(label)}${
+    weight === null ? '' : `<em>权重 ${esc(formatWeight(weight))}</em>`
+  }</span>`;
+}
+
+function slotOptionText(ocName, label) {
+  const weight = getWeight(state.baseline.weights, ocName, label);
+  return weight === null ? label : `${label} · 权重 ${formatWeight(weight)}`;
+}
+
 function clampPercent(value) {
   return Math.min(100, Math.max(0, value));
 }
 
+function segmentMetrics(range) {
+  if (!Array.isArray(range) || range.length < 2) return null;
+  const [startValue, endValue] = range;
+  if (
+    typeof startValue !== 'number' ||
+    !Number.isFinite(startValue) ||
+    typeof endValue !== 'number' ||
+    !Number.isFinite(endValue)
+  ) {
+    return null;
+  }
+  const left = clampPercent(startValue);
+  const right = clampPercent(endValue);
+  if (right <= left) return null;
+  return { left, width: right - left };
+}
+
+function segmentStyle(range) {
+  const metrics = segmentMetrics(range);
+  if (!metrics) return '';
+  return ` style="left:${metrics.left}%;width:${metrics.width}%"`;
+}
+
 function rangeBarHtml(green, yellow) {
-  const segment = (cls, range) => {
-    if (!range) return '';
-    const start = clampPercent(range[0]);
-    const end = clampPercent(range[1]);
-    if (end <= start) return '';
-    return `<span class="seg ${cls}" style="left:${start}%;width:${end - start}%"></span>`;
-  };
   return (
     '<div class="bar-row">' +
     '<span class="bar-end">0</span>' +
-    '<div class="bar" title="绿段 = 绿区，黄段 = 黄区（0–100）">' +
-    segment('yellow', yellow) +
-    segment('green', green) +
+    '<div class="bar" title="绿段 = 绿区，黄段 = 黄区（0–100，重叠时绿在上层）">' +
+    `<span class="seg yellow"${segmentStyle(yellow)}></span>` +
+    `<span class="seg green"${segmentStyle(green)}></span>` +
     '</div>' +
     '<span class="bar-end right">100</span>' +
     '</div>'
   );
 }
 
-function readRangePair(value) {
-  if (!Array.isArray(value) || value.length < 2) return null;
-  const [a, b] = value;
-  if (typeof a !== 'number' || !Number.isFinite(a) || typeof b !== 'number' || !Number.isFinite(b)) {
-    return null;
-  }
-  return [a, b];
+function applyBarToRow(row, item) {
+  const bar = row.querySelector('.bar');
+  if (!bar) return;
+  const greenSeg = bar.querySelector('.seg.green');
+  const yellowSeg = bar.querySelector('.seg.yellow');
+  const paint = (element, range) => {
+    if (!element) return;
+    const metrics = segmentMetrics(range);
+    element.style.left = metrics ? `${metrics.left}%` : '0%';
+    element.style.width = metrics ? `${metrics.width}%` : '0%';
+  };
+  paint(greenSeg, item ? item.greenRange : null);
+  paint(yellowSeg, item ? item.yellowRange : null);
 }
 
-function readRanges(item) {
-  if (!isPlainObject(item)) return null;
-  const green = readRangePair(item.greenRange);
-  const yellow = readRangePair(item.yellowRange);
-  if (!green || !yellow) return null;
-  return { green, yellow };
+function slotIssuesHtml(errors, warnings) {
+  const lines = [];
+  for (const item of errors) lines.push(`<div class="w err">${esc(item.message)}</div>`);
+  for (const item of warnings) lines.push(`<div class="w warn">${esc(item.message)}</div>`);
+  return lines.join('');
 }
 
 /* ---------- 筛选控件 ---------- */
@@ -184,10 +254,6 @@ function tableOfTab(tab) {
   if (tab === 'notdo') return 'OC_NOT_DO';
   if (tab === 'restrict') return 'RESTRICTION_OC_LIST';
   return null;
-}
-
-function listOfTable(table) {
-  return table === 'OC_NOT_DO' ? state.view.notDo : state.view.restrict;
 }
 
 function ocItemTitle(entry, index, isChain) {
@@ -267,7 +333,7 @@ function renderCprListContent() {
     .join('');
 }
 
-/* ---------- 详情 ---------- */
+/* ---------- 详情（CPR 编辑） ---------- */
 
 function chainBoxHtml(ocName) {
   const unit = state.catalog.unitOf.get(ocName);
@@ -295,54 +361,81 @@ function chainBoxHtml(ocName) {
   );
 }
 
-function rangeChipsHtml(ranges) {
+function rangeFieldsHtml(ocName, label, item) {
+  const green = isPlainObject(item) && Array.isArray(item.greenRange) ? item.greenRange : [];
+  const yellow = isPlainObject(item) && Array.isArray(item.yellowRange) ? item.yellowRange : [];
+  const field = (key, text, cls, title, value) =>
+    `<label class="rf ${cls}"><span>${text}</span><input type="number" step="any" inputmode="decimal" autocomplete="off" data-field="${key}" data-oc="${esc(
+      ocName,
+    )}" data-slot="${esc(label)}" aria-label="${esc(title)}" title="${esc(title)}" value="${esc(
+      formatRangeInput(value),
+    )}"></label>`;
   return (
-    '<div class="ro-range">' +
-    `<span class="ro-group green">绿 <b>${esc(String(ranges.green[0]))}</b>–<b>${esc(
-      String(ranges.green[1]),
-    )}</b></span>` +
-    `<span class="ro-group yellow">黄 <b>${esc(String(ranges.yellow[0]))}</b>–<b>${esc(
-      String(ranges.yellow[1]),
-    )}</b></span>` +
+    '<div class="range-fields">' +
+    `<div class="rf-group green">${field('g0', '绿下', 'g', '绿区下限', green[0])}${field(
+      'g1',
+      '绿上',
+      'g',
+      '绿区上限',
+      green[1],
+    )}</div>` +
+    `<div class="rf-group yellow">${field('y0', '黄下', 'y', '黄区下限', yellow[0])}${field(
+      'y1',
+      '黄上',
+      'y',
+      '黄区上限',
+      yellow[1],
+    )}</div>` +
     '</div>'
   );
 }
 
-function setSlotRowHtml(ocName, label, item, notOfficial) {
-  const ranges = readRanges(item);
+function editableSlotRowHtml(ocName, label, item, notOfficial, validation) {
   const tag = notOfficial ? '<span class="tag-bad">不在官方快照</span>' : '';
   const head =
     '<div class="slot-name"><div class="slot-head">' +
     `<span class="slot-label">${esc(label)}</span>${tag}${weightBadge(ocName, label)}` +
     '</div></div>';
-  if (!ranges) {
-    return `<div class="slot-row">${head}<span class="muted">区间数据无效</span><span class="slot-state">已设置</span></div>`;
+  const errors = issuesForCprSlot(validation.errors, ocName, label);
+  const warnings = issuesForCprSlot(validation.warnings, ocName, label);
+  const issueHtml = slotIssuesHtml(errors, warnings);
+  const removeButton =
+    `<button class="btn icon danger" type="button" title="移除该岗位区间" data-action="remove-slot" data-oc="${esc(
+      ocName,
+    )}" data-slot="${esc(label)}">移除</button>`;
+  if (!isPlainObject(item)) {
+    return (
+      `<div class="slot-row editable${errors.length > 0 ? ' has-error' : ''}" data-row-oc="${esc(
+        ocName,
+      )}" data-row-slot="${esc(label)}">` +
+      head +
+      '<div class="range-fields"><span class="muted">区间数据无效</span></div>' +
+      removeButton +
+      `<div class="slot-issues">${issueHtml}</div>` +
+      '</div>'
+    );
   }
   return (
-    `<div class="slot-row">${head}${rangeChipsHtml(ranges)}<span class="slot-state ok">已设置</span>` +
-    rangeBarHtml(ranges.green, ranges.yellow) +
-    '</div>'
-  );
-}
-
-function unsetSlotRowHtml(ocName, label) {
-  return (
-    '<div class="slot-row readonly-unset">' +
-    '<div class="slot-name"><div class="slot-head">' +
-    `<span class="slot-label">${esc(label)}</span>${weightBadge(ocName, label)}` +
-    '</div></div>' +
-    '<span class="muted">未设置 CPR 区间</span>' +
-    '<span class="slot-state">未设置</span>' +
+    `<div class="slot-row editable${errors.length > 0 ? ' has-error' : ''}" data-row-oc="${esc(
+      ocName,
+    )}" data-row-slot="${esc(label)}">` +
+    head +
+    rangeFieldsHtml(ocName, label, item) +
+    removeButton +
+    rangeBarHtml(item.greenRange, item.yellowRange) +
+    `<div class="slot-issues">${issueHtml}</div>` +
     '</div>'
   );
 }
 
 function renderDetail() {
   const name = state.selectedOC;
-  if (!name) return '<p class="muted">从左侧选择一个 OC。</p>';
+  if (!name) return '<p class="muted pad">从左侧选择一个 OC。</p>';
   const entry = state.catalog.byName.get(name);
   const info = entry && entry.inSnapshot ? entry : null;
   const slotRanges = cprSlotRanges(name);
+  const validation = currentValidation();
+
   const statusPill = slotRanges
     ? '<span class="status-pill ok">已设置</span>'
     : '<span class="status-pill off">未设置</span>';
@@ -353,40 +446,12 @@ function renderDetail() {
   if (slotRanges) subParts.push(`已设置 ${Object.keys(slotRanges).length} 个岗位区间`);
   if (info && info.prerequisite) subParts.push(`前置：${info.prerequisite}`);
 
-  const rows = [];
-  if (info) {
-    const officialLabels = new Set(info.slots.map((slot) => slot.label));
-    for (const slot of info.slots) {
-      const item =
-        slotRanges && Object.prototype.hasOwnProperty.call(slotRanges, slot.label)
-          ? slotRanges[slot.label]
-          : null;
-      rows.push(item ? setSlotRowHtml(name, slot.label, item, false) : unsetSlotRowHtml(name, slot.label));
-    }
-    if (slotRanges) {
-      for (const label of Object.keys(slotRanges)) {
-        if (!officialLabels.has(label)) rows.push(setSlotRowHtml(name, label, slotRanges[label], true));
-      }
-    }
-  } else if (slotRanges) {
-    for (const label of Object.keys(slotRanges)) {
-      rows.push(setSlotRowHtml(name, label, slotRanges[label], true));
-    }
-  }
-
-  let noteHtml = '';
-  if (!info && !slotRanges) {
-    noteHtml =
-      '<p class="hint" style="margin-top:0">该名称被人工策略引用，但不在当前官方快照中（归入未分类组）；需在策略中修正或移除该引用。</p>';
-  } else if (!info) {
-    noteHtml =
-      '<p class="hint" style="margin-top:0">该名称被人工策略的 CPR 区间引用，但不在当前官方快照中（归入未分类组）；需修正或移除。</p>';
-  } else if (!slotRanges) {
-    noteHtml =
-      '<p class="hint" style="margin-top:0">该 OC 尚未设置 CPR 区间（未设置）；没有区间定义时脚本不会对其任何岗位做 CPR 归类，也不显示方向提示。</p>';
-  }
-
-  return (
+  const removeOcButton = slotRanges
+    ? `<button class="btn ghost danger-text" type="button" data-action="remove-oc-cpr" data-oc="${esc(
+        name,
+      )}">移除整个 OC 设置</button>`
+    : '';
+  const head =
     '<div class="detail-head">' +
     `<div><h2 class="detail-title">${difficultyBadge(
       entry ? entry.difficulty : null,
@@ -394,11 +459,202 @@ function renderDetail() {
     )}<span>${esc(name)}</span>${
       info ? '' : '<span class="tag-bad">不在官方快照</span>'
     }</h2><p class="sub">${esc(subParts.join(' · '))}</p></div>` +
-    statusPill +
-    '</div>' +
+    `<div class="detail-actions">${statusPill}${removeOcButton}</div>` +
+    '</div>';
+
+  const ocErrors = issuesForCprOc(validation.errors, name);
+  const ocWarnings = issuesForCprOc(validation.warnings, name);
+  const ocIssueHtml = slotIssuesHtml(ocErrors, ocWarnings);
+  const ocIssuesBlock = ocIssueHtml ? `<div class="slot-issues oc-issues">${ocIssueHtml}</div>` : '';
+
+  if (!slotRanges) {
+    let noteHtml = '';
+    if (!info) {
+      noteHtml =
+        '<p class="hint" style="margin-top:0">该名称被人工策略引用，但不在当前官方快照中（归入未分类组）；未设置 CPR 区间且无法按官方岗位添加，请在策略中移除该引用。</p>';
+    }
+    const slotTags = info
+      ? `<div class="slot-tags">${info.slots.map((slot) => slotTagHtml(name, slot.label)).join('')}</div>`
+      : '';
+    const addButton = info
+      ? `<button class="btn primary" type="button" data-action="add-oc-cpr" data-oc="${esc(
+          name,
+        )}">添加 CPR 区间</button>`
+      : '';
+    const addHint = info
+      ? '<p class="tiny" style="margin-top:10px">点击「添加 CPR 区间」后按该 OC 的官方全部岗位预填「绿 65–100 / 黄 0–0」，之后逐岗位调整。</p>'
+      : '';
+    return (
+      head +
+      chainBoxHtml(name) +
+      noteHtml +
+      ocIssuesBlock +
+      '<div class="empty-state">' +
+      '<h3>这个 OC 还没有 CPR 区间</h3>' +
+      '<p>未设置：没有区间定义时，脚本不会对该 OC 的任何岗位做 CPR 归类（不标绿 / 黄 / 红），也不显示方向提示；未设置的 OC 不会自动补全。</p>' +
+      slotTags +
+      addButton +
+      addHint +
+      '</div>'
+    );
+  }
+
+  const officialLabels = info ? new Set(info.slots.map((slot) => slot.label)) : new Set();
+  const rows = Object.keys(slotRanges).map((label) =>
+    editableSlotRowHtml(name, label, slotRanges[label], !officialLabels.has(label), validation),
+  );
+  const missing = info
+    ? info.slots.filter((slot) => !Object.prototype.hasOwnProperty.call(slotRanges, slot.label))
+    : [];
+  const addSlotRow = missing.length
+    ? '<div class="add-slot-row">' +
+      `<span class="muted">官方还有 ${missing.length} 个岗位未设置：</span>` +
+      `<select data-add-slot data-oc="${esc(name)}" aria-label="选择要添加 CPR 区间的官方岗位">` +
+      missing
+        .map(
+          (slot) =>
+            `<option value="${esc(slot.label)}">${esc(slotOptionText(name, slot.label))}</option>`,
+        )
+        .join('') +
+      '</select>' +
+      `<button class="btn ghost" type="button" data-action="add-slot" data-oc="${esc(
+        name,
+      )}">添加岗位区间</button>` +
+      '</div>'
+    : '';
+  const orphanNote = info
+    ? ''
+    : '<p class="hint" style="margin-top:0">该名称不在当前官方快照中；请移除该 OC 的 CPR 区间或修正引用。</p>';
+
+  return (
+    head +
     chainBoxHtml(name) +
-    noteHtml +
-    `<div class="slot-list">${rows.join('')}</div>`
+    orphanNote +
+    ocIssuesBlock +
+    `<div class="slot-list">${
+      rows.join('') || '<p class="muted">该 OC 已没有岗位区间。</p>'
+    }</div>` +
+    addSlotRow +
+    '<p class="hint">绿 / 黄区间均为 0–100 的数字，直接键入数字（无上下调节按钮）；色条从 0 到 100，绿段 = 绿区、黄段 = 黄区（重叠时绿在上层）。岗位旁「权重」为权重源数值四舍五入取整显示（悬停可见原始值）。下限大于上限时脚本按空区间处理（只警告，不阻止导出）。</p>'
+  );
+}
+
+/* ---------- 名单编辑面板 ---------- */
+
+function renderListGroups(table, extras) {
+  const list = listOfTable(table);
+  const memberSet = new Set(list);
+  const isSet = (name) => memberSet.has(name);
+  const groups = filterCatalog(state.catalog, {
+    spawnName: state.filter.spawnName,
+    difficulty: state.filter.difficulty,
+    query: state.filter.query,
+    status: state.filter.status,
+    isSet,
+  });
+  const isNotDo = table === 'OC_NOT_DO';
+  const parts = [];
+
+  // 名单只能从当前官方快照的标准 OC 名中切换：未分类组里的失效引用单独列出
+  const officialGroups = groups
+    .map((group) => {
+      const units = group.units
+        .map((unit) => ({
+          ...unit,
+          members: unit.members.filter((name) => {
+            const entry = state.catalog.byName.get(name);
+            return entry && entry.inSnapshot;
+          }),
+        }))
+        .filter((unit) => unit.members.length > 0);
+      return { ...group, units };
+    })
+    .filter((group) => group.units.length > 0);
+
+  if (officialGroups.length === 0) {
+    parts.push('<p class="muted pad">没有匹配的 OC。</p>');
+  } else {
+    parts.push(
+      officialGroups
+        .map((group) => {
+          const collapsed = !!state.collapsedGroups[group.name];
+          const head = groupHeadHtml(group, collapsed, isSet, '已选');
+          if (collapsed) return `<div class="list-group">${head}</div>`;
+          const chips = [];
+          for (const unit of group.units) {
+            unit.members.forEach((name, index) => {
+              const entry = state.catalog.byName.get(name);
+              const on = memberSet.has(name);
+              const isChild = index > 0;
+              const title = ocItemTitle(entry, index, unit.members.length > 1);
+              chips.push(
+                `<button type="button" class="chip ${isNotDo ? 'chip-red' : 'chip-amber'}${
+                  on ? ' on' : ''
+                }" data-action="toggle-list" data-table="${table}" data-oc="${esc(
+                  name,
+                )}" aria-pressed="${on}" title="${esc(title)}"><span class="chip-label">${
+                  isChild ? '<span class="chain-branch">└</span>' : ''
+                }${difficultyBadge(entry ? entry.difficulty : null, true)}<span>${esc(
+                  name,
+                )}</span></span></button>`,
+              );
+            });
+          }
+          return `<div class="list-group">${head}<div class="chips">${chips.join('')}</div></div>`;
+        })
+        .join(''),
+    );
+  }
+
+  if (extras.length > 0) {
+    parts.push(
+      '<div class="list-group list-orphans" data-list-orphans="' +
+        table +
+        '">' +
+        '<div class="group-head static"><span class="group-caret"></span><span class="group-symbol warn">!</span>' +
+        `<div class="group-head-text"><b>不在官方快照</b><span>${extras.length} 个 · 已选但当前快照不存在，需移除</span></div></div>` +
+        '<div class="chips">' +
+        extras
+          .map(
+            (name) =>
+              `<button type="button" class="chip ${
+                isNotDo ? 'chip-red' : 'chip-amber'
+              } on" data-action="toggle-list" data-table="${table}" data-oc="${esc(
+                name,
+              )}" aria-pressed="true" title="点击移出名单"><span class="chip-label"><span>${esc(
+                name,
+              )}</span></span></button>`,
+          )
+          .join('') +
+        '</div></div>',
+    );
+  }
+
+  return parts.join('');
+}
+
+function renderListPanel(table) {
+  const isNotDo = table === 'OC_NOT_DO';
+  const list = listOfTable(table);
+  const extras = getUnknownListEntries(table);
+  const title = isNotDo ? '不参与名单' : '限制名单';
+  const desc = isNotDo
+    ? '无条件排到末尾、不参与正常排序的 OC。'
+    : '仅当卡片存在真实成员时才按正常规则处理，否则排到末尾的 OC。';
+  const picked = list
+    .map((name) => `<span class="picked">${esc(String(name))}</span>`)
+    .join('');
+  return (
+    '<section class="panel list-panel">' +
+    '<div class="panel-head">' +
+    `<div><h2>${title} <code>${table}</code></h2><p class="sub">${desc}</p></div>` +
+    `<div class="list-count"><b>${list.length}</b> / ${state.catalog.officialOcs.length} 已选</div>` +
+    '</div>' +
+    `<div class="list-tools">${searchInputHtml()}${filterSelectsHtml()}${statusToggleHtml()}</div>` +
+    `<p class="hint">按官方 spawn/name 分组、按官方 API 顺序排列，前置链条的 OC 相邻显示（带 └ 标记）；点击组头可收起/展开该组（三个页签共享折叠状态）；点击 OC 切换是否在名单中，只能从当前官方快照的 ${state.catalog.officialOcs.length} 个标准 OC 名里选。</p>` +
+    `<div class="list-groups" id="list-region">${renderListGroups(table, extras)}</div>` +
+    `<div class="picked-line">当前名单：${picked || '<span class="muted">（空）</span>'}</div>` +
+    '</section>'
   );
 }
 
@@ -407,7 +663,6 @@ function renderDetail() {
 function renderTabBody() {
   const body = document.getElementById('tab-body');
   if (!body || state.phase !== 'ready') return;
-  const officialCount = state.catalog.officialOcs.length;
 
   if (state.tab === 'cpr') {
     body.innerHTML =
@@ -424,29 +679,7 @@ function renderTabBody() {
       `<main class="panel detail" id="detail">${renderDetail()}</main>` +
       '</div>';
   } else {
-    const table = tableOfTab(state.tab);
-    const isNotDo = table === 'OC_NOT_DO';
-    const list = listOfTable(table);
-    const title = isNotDo ? '不参与名单' : '限制名单';
-    const desc = isNotDo
-      ? '无条件排到末尾、不参与正常排序的 OC。'
-      : '仅当卡片存在真实成员时才按正常规则处理，否则排到末尾的 OC。';
-    const picked = list
-      .map((name) => `<span class="picked">${esc(String(name))}</span>`)
-      .join('');
-    body.innerHTML =
-      '<section class="panel list-panel">' +
-      '<div class="panel-head">' +
-      `<div><h2>${title} <code>${table}</code></h2><p class="sub">${desc}</p></div>` +
-      `<div class="list-count"><b>${list.length}</b> / ${officialCount} 已选</div>` +
-      '</div>' +
-      `<div class="list-tools">${searchInputHtml()}${filterSelectsHtml()}${statusToggleHtml()}</div>` +
-      '<p class="hint">只读展示当前名单；按官方 spawn/name 分组、按官方 API 顺序排列，前置链条的 OC 相邻显示（带 └ 标记）；点击组头可收起/展开该组（三个页签共享折叠状态）。</p>' +
-      `<div class="list-groups" id="list-region">${renderListGroups(table)}</div>` +
-      `<div class="picked-line">当前名单：${
-        picked || '<span class="muted">（空）</span>'
-      }</div>` +
-      '</section>';
+    body.innerHTML = renderListPanel(tableOfTab(state.tab));
   }
 
   document.querySelectorAll('.tabs [data-action="switch-tab"]').forEach((button) => {
@@ -456,95 +689,87 @@ function renderTabBody() {
   });
 }
 
-function renderListGroups(table) {
-  const list = listOfTable(table);
-  const memberSet = new Set(list);
-  const isSet = (name) => memberSet.has(name);
-  const groups = filterCatalog(state.catalog, {
-    spawnName: state.filter.spawnName,
-    difficulty: state.filter.difficulty,
-    query: state.filter.query,
-    status: state.filter.status,
-    isSet,
-  });
-  const isNotDo = table === 'OC_NOT_DO';
-  if (groups.length === 0) return '<p class="muted pad">没有匹配的 OC。</p>';
-  return groups
-    .map((group) => {
-      const collapsed = !!state.collapsedGroups[group.name];
-      const head = groupHeadHtml(group, collapsed, isSet, '已选');
-      if (collapsed) return `<div class="list-group">${head}</div>`;
-      const chips = [];
-      for (const unit of group.units) {
-        unit.members.forEach((name, index) => {
-          const entry = state.catalog.byName.get(name);
-          const on = memberSet.has(name);
-          const isChild = index > 0;
-          const title = ocItemTitle(entry, index, unit.members.length > 1);
-          chips.push(
-            `<span class="chip ${isNotDo ? 'chip-red' : 'chip-amber'}${
-              on ? ' on' : ''
-            }" title="${esc(title)}"><span class="chip-label">${
-              isChild ? '<span class="chain-branch">└</span>' : ''
-            }${difficultyBadge(entry ? entry.difficulty : null, true)}<span>${esc(
-              name,
-            )}</span>${
-              entry && !entry.inSnapshot ? '<span class="tag-bad">不在快照</span>' : ''
-            }</span></span>`,
-          );
-        });
-      }
-      return `<div class="list-group">${head}<div class="chips">${chips.join('')}</div></div>`;
-    })
-    .join('');
+function renderSummaryActions() {
+  const summary = computeChangeSummary(state.editor);
+  const exportStatus = getExportStatus(state.editor);
+  const breakdown = [];
+  if (summary.breakdown.CPRRange > 0) breakdown.push(`CPR 区间 ${summary.breakdown.CPRRange}`);
+  if (summary.breakdown.OC_NOT_DO > 0) breakdown.push(`不参与名单 ${summary.breakdown.OC_NOT_DO}`);
+  if (summary.breakdown.RESTRICTION_OC_LIST > 0) {
+    breakdown.push(`限制名单 ${summary.breakdown.RESTRICTION_OC_LIST}`);
+  }
+  if (summary.breakdown.snapshot > 0) breakdown.push('官方快照 1');
+  const breakdownTitle = breakdown.length > 0 ? `改动构成：${breakdown.join('、')}` : '当前与 main 基线一致';
+
+  let pill;
+  if (exportStatus.status === 'clean') {
+    pill = `<span class="dirty-pill clean" data-live="dirty" title="${esc(breakdownTitle)}">无改动</span>`;
+  } else if (exportStatus.status === 'exported') {
+    pill = `<span class="dirty-pill exported" data-live="dirty" title="${esc(breakdownTitle)}">已导出 · 等待提交</span>`;
+  } else {
+    pill = `<span class="dirty-pill dirty" data-live="dirty" title="${esc(
+      breakdownTitle,
+    )}">未导出改动 ${exportStatus.unexportedCount} 处</span>`;
+  }
+
+  const resetSnapshotButton = state.editor.snapshotRefreshed
+    ? '<button class="btn ghost" type="button" data-action="reset-snapshot">还原快照</button>'
+    : '';
+
+  return (
+    `<span class="top-meta">${state.catalog.officialOcs.length} 个 OC · ${officialSlotCount()} 个官方岗位</span>` +
+    pill +
+    resetSnapshotButton +
+    '<button class="btn ghost" type="button" data-action="reset-all">放弃全部改动</button>'
+  );
 }
 
-function renderBanners() {
+function renderStatusBanners() {
   const banners = [];
   if (state.baseline.weightsError) {
     banners.push(
       '<div class="banner warn" data-banner="weights"><span>权重加载失败（' +
         esc(state.baseline.weightsError) +
-        '），岗位权重显示为 —；其余只读浏览不受影响。</span>' +
+        '），岗位权重显示为 —；其余编辑与校验不受影响。</span>' +
         '<button class="btn ghost icon" type="button" data-action="retry-weights">重试</button></div>',
     );
   }
-  const validation = state.baseline.policyValidation;
-  if (validation && (validation.errors.length > 0 || validation.warnings.length > 0)) {
-    const errors = validation.errors;
+  const validation = currentValidation();
+  if (validation.warnings.length > 0) {
     const warnings = validation.warnings;
-    const summarize = (items) =>
-      items
-        .slice(0, 5)
-        .map((item) => item.message)
-        .join('；') + (items.length > 5 ? ` …等共 ${items.length} 项` : '');
-    if (errors.length > 0) {
-      banners.push(
-        `<div class="banner bad" data-banner="policy-errors"><span><b>基线人工策略未通过共享校验（${errors.length} 个错误${
-          warnings.length > 0 ? `、${warnings.length} 个警告` : ''
-        }）：</b>${esc(summarize(errors))}</span></div>`,
-      );
-    } else {
-      banners.push(
-        `<div class="banner warn" data-banner="policy-warnings"><span><b>基线人工策略有 ${warnings.length} 个校验警告（不阻断）：</b>${esc(
-          summarize(warnings),
-        )}</span></div>`,
-      );
-    }
+    const preview =
+      warnings
+        .slice(0, 3)
+        .map((item) => esc(item.message))
+        .join('；') + (warnings.length > 3 ? ` …等共 ${warnings.length} 项` : '');
+    banners.push(
+      `<div class="banner warn" data-banner="validation-warnings"><span><b>语义警告 ${warnings.length} 项（不阻断导出）：</b>${preview}</span></div>`,
+    );
+  }
+  if (validation.errors.length > 0) {
+    const errors = validation.errors;
+    const shown = errors.slice(0, 20);
+    banners.push(
+      `<div class="banner bad blocked-bar" data-banner="blocking"><div class="blocked-head"><b>存在 ${errors.length} 项阻断原因：</b><span>以下结构性错误与失效引用会阻止导出，请就地修正。</span></div><ul class="blocked-list">` +
+        shown.map((item) => `<li>${esc(item.message)}</li>`).join('') +
+        (errors.length > shown.length ? `<li>…还有 ${errors.length - shown.length} 项</li>` : '') +
+        '</ul></div>',
+    );
   }
   return banners.length > 0 ? `<div class="banners">${banners.join('')}</div>` : '';
 }
 
 function renderTabsHtml() {
   const officialCount = state.catalog.officialOcs.length;
-  const cprCount = Object.keys(state.view.cpr).filter((name) => {
+  const cpr = state.editor.policy.CPRRange;
+  const cprCount = (isPlainObject(cpr) ? Object.keys(cpr) : []).filter((name) => {
     const entry = state.catalog.byName.get(name);
     return entry && entry.inSnapshot;
   }).length;
   const tabs = [
     ['cpr', 'CPR 区间', `${cprCount}/${officialCount} OC`],
-    ['notdo', '不参与名单', `${state.view.notDo.length} 项`],
-    ['restrict', '限制名单', `${state.view.restrict.length} 项`],
+    ['notdo', '不参与名单', `${listOfTable('OC_NOT_DO').length} 项`],
+    ['restrict', '限制名单', `${listOfTable('RESTRICTION_OC_LIST').length} 项`],
   ];
   return (
     '<nav class="tabs" role="tablist" aria-label="人工策略三张表">' +
@@ -566,10 +791,10 @@ function renderReadyShell() {
   return (
     '<header class="topbar">' +
     '<div class="brand"><div><h1>nov-oc 策略编辑器</h1>' +
-    '<p>只读浏览 · 基线读取自 main 分支（人工策略 policy.json、官方快照 torn-organizedcrimes.json、权重 data.json）</p></div></div>' +
-    `<div class="top-meta">${state.catalog.officialOcs.length} 个 OC · ${officialSlotCount()} 个官方岗位</div>` +
+    '<p>可视化编辑 · 基线读取自 main 分支（人工策略 policy.json、官方快照 torn-organizedcrimes.json、权重 data.json）</p></div></div>' +
+    `<div class="top-actions" id="live-summary">${renderSummaryActions()}</div>` +
     '</header>' +
-    renderBanners() +
+    `<div id="live-status">${renderStatusBanners()}</div>` +
     renderTabsHtml() +
     '<div id="tab-body"></div>'
   );
@@ -580,13 +805,35 @@ function paintReady(app) {
   renderTabBody();
 }
 
+function refreshLiveStatus() {
+  const summary = document.getElementById('live-summary');
+  if (summary) summary.innerHTML = renderSummaryActions();
+  const status = document.getElementById('live-status');
+  if (status) status.innerHTML = renderStatusBanners();
+}
+
+function renderAll(options = {}) {
+  const preserveScroll = options.preserveScroll !== false;
+  const region = document.getElementById('list-region');
+  const scrollTop = preserveScroll && region ? region.scrollTop : 0;
+  rebuildCatalog();
+  ensureSelectionValid();
+  const app = document.getElementById('app');
+  if (!app) return;
+  app.innerHTML = renderReadyShell();
+  renderTabBody();
+  if (preserveScroll) {
+    const next = document.getElementById('list-region');
+    if (next) next.scrollTop = scrollTop;
+  }
+}
+
 async function retryWeights() {
   const { weights, weightsError } = await loadWeights();
   if (!state.baseline) return;
   state.baseline.weights = weights;
   state.baseline.weightsError = weightsError;
-  const app = document.getElementById('app');
-  if (app) paintReady(app);
+  if (state.phase === 'ready' && state.editor) renderAll({ preserveScroll: true });
 }
 
 function renderRoot() {
@@ -621,6 +868,28 @@ function renderRoot() {
   paintReady(app);
 }
 
+/* ---------- Toast ---------- */
+
+let toastTimer = null;
+
+function showToast(message) {
+  let element = document.getElementById('toast');
+  if (!element) {
+    element = document.createElement('div');
+    element.id = 'toast';
+    element.className = 'toast';
+    element.setAttribute('role', 'status');
+    element.setAttribute('aria-live', 'polite');
+    document.body.appendChild(element);
+  }
+  element.textContent = message;
+  element.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    element.classList.remove('show');
+  }, 2600);
+}
+
 /* ---------- 交互 ---------- */
 
 function updateListRegion(options = {}) {
@@ -629,7 +898,10 @@ function updateListRegion(options = {}) {
   const preserveScroll = options.preserveScroll !== false;
   const scrollTop = preserveScroll ? region.scrollTop : 0;
   const table = tableOfTab(state.tab);
-  region.innerHTML = table === null ? renderCprListContent() : renderListGroups(table);
+  region.innerHTML =
+    table === null
+      ? renderCprListContent()
+      : renderListGroups(table, getUnknownListEntries(table));
   if (preserveScroll) region.scrollTop = scrollTop;
   else region.scrollTop = 0;
 }
@@ -649,10 +921,86 @@ function toggleGroup(name) {
   else state.collapsedGroups[name] = true;
 }
 
+function ensureGroupExpandedFor(ocName) {
+  const unit = state.catalog.unitOf.get(ocName);
+  if (!unit) return;
+  for (const group of state.catalog.groups) {
+    if (group.units.includes(unit)) delete state.collapsedGroups[group.name];
+  }
+}
+
 function updateStatusButtons() {
   document.querySelectorAll('[data-action="status-filter"]').forEach((button) => {
     button.classList.toggle('on', button.dataset.filter === state.filter.status);
   });
+}
+
+function handleAddOcCpr(ocName) {
+  const next = addOcCpr(state.editor, ocName);
+  if (next === state.editor) return;
+  state.editor = next;
+  rebuildCatalog();
+  state.selectedOC = ocName;
+  ensureGroupExpandedFor(ocName);
+  renderAll({ preserveScroll: true });
+  showToast(`已为「${ocName}」添加 CPR 区间（按官方岗位预填 绿 65–100 / 黄 0–0）`);
+}
+
+function handleRemoveOcCpr(ocName) {
+  const next = removeOcCpr(state.editor, ocName);
+  if (next === state.editor) return;
+  state.editor = next;
+  rebuildCatalog();
+  renderAll({ preserveScroll: true });
+  showToast(`已移除「${ocName}」的整个 CPR 区间`);
+}
+
+function handleRemoveSlot(ocName, label) {
+  const next = removeSlotRange(state.editor, ocName, label);
+  if (next === state.editor) return;
+  state.editor = next;
+  rebuildCatalog();
+  renderAll({ preserveScroll: true });
+  showToast(`已移除岗位区间「${label}」`);
+}
+
+function handleAddSlot(ocName) {
+  const select = document.querySelector('select[data-add-slot]');
+  if (!select || !select.value) return;
+  const label = select.value;
+  const next = addSlotRange(state.editor, ocName, label);
+  if (next === state.editor) return;
+  state.editor = next;
+  rebuildCatalog();
+  renderAll({ preserveScroll: true });
+  showToast(`已添加岗位区间「${label}」`);
+}
+
+function handleToggleList(table, ocName) {
+  if (table !== 'OC_NOT_DO' && table !== 'RESTRICTION_OC_LIST') return;
+  const next = toggleListMembership(state.editor, table, ocName);
+  if (next === state.editor) return;
+  state.editor = next;
+  rebuildCatalog();
+  ensureSelectionValid();
+  renderAll({ preserveScroll: true });
+}
+
+function handleResetAll() {
+  const dirty = getExportStatus(state.editor).status !== 'clean';
+  state.editor = resetAll(state.editor);
+  rebuildCatalog();
+  ensureSelectionValid();
+  renderAll({ preserveScroll: true });
+  showToast(dirty ? '已放弃全部改动，恢复 main 基线' : '当前已是 main 基线，没有可放弃的改动');
+}
+
+function handleResetSnapshot() {
+  state.editor = resetSnapshot(state.editor);
+  rebuildCatalog();
+  ensureSelectionValid();
+  renderAll({ preserveScroll: true });
+  showToast('已还原为仓库里的官方快照');
 }
 
 async function load() {
@@ -674,8 +1022,10 @@ async function load() {
   }
 
   let catalog;
+  let editor;
   try {
-    catalog = buildCatalog(result.snapshot, result.policy);
+    editor = createEditorState(result.policy, result.snapshot);
+    catalog = buildCatalog(editor.snapshot, editor.policy);
   } catch (error) {
     state.phase = 'error';
     state.error = { errors: [`目录构建失败：${errorMessage(error)}`] };
@@ -684,12 +1034,13 @@ async function load() {
   }
 
   state.baseline = result;
+  state.editor = editor;
   state.catalog = catalog;
-  refreshView();
   state.tab = 'cpr';
   state.filter = { spawnName: '', difficulty: '', query: '', status: 'all' };
   state.collapsedGroups = Object.create(null);
-  const cprNames = Object.keys(state.view.cpr);
+  const cpr = state.editor.policy.CPRRange;
+  const cprNames = isPlainObject(cpr) ? Object.keys(cpr) : [];
   state.selectedOC =
     cprNames.find((name) => catalog.byName.has(name)) ||
     (catalog.officialOcs[0] ? catalog.officialOcs[0].name : null) ||
@@ -718,14 +1069,53 @@ function handleClick(event) {
     updateListRegion({ preserveScroll: false });
   } else if (action === 'select-oc') {
     selectOc(target.dataset.oc);
+  } else if (action === 'add-oc-cpr') {
+    handleAddOcCpr(target.dataset.oc);
+  } else if (action === 'remove-oc-cpr') {
+    handleRemoveOcCpr(target.dataset.oc);
+  } else if (action === 'remove-slot') {
+    handleRemoveSlot(target.dataset.oc, target.dataset.slot);
+  } else if (action === 'add-slot') {
+    handleAddSlot(target.dataset.oc);
+  } else if (action === 'toggle-list') {
+    handleToggleList(target.dataset.table, target.dataset.oc);
+  } else if (action === 'reset-all') {
+    handleResetAll();
+  } else if (action === 'reset-snapshot') {
+    handleResetSnapshot();
   }
 }
 
 function handleInput(event) {
-  const input = event.target instanceof Element ? event.target.closest('input[data-search]') : null;
-  if (!input) return;
-  state.filter.query = input.value;
-  updateListRegion({ preserveScroll: false });
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+
+  if (target.matches('input[data-search]')) {
+    state.filter.query = target.value;
+    updateListRegion({ preserveScroll: false });
+    return;
+  }
+
+  const fieldInput = target.closest('input[data-field]');
+  if (!fieldInput) return;
+  const ocName = fieldInput.dataset.oc;
+  const label = fieldInput.dataset.slot;
+  const field = fieldInput.dataset.field;
+  state.editor = setRangeValue(state.editor, ocName, label, field, fieldInput.value);
+
+  const row = fieldInput.closest('.slot-row');
+  if (row) {
+    const slotRanges = cprSlotRanges(ocName);
+    const item = slotRanges ? slotRanges[label] : null;
+    applyBarToRow(row, item);
+    const validation = currentValidation();
+    const errors = issuesForCprSlot(validation.errors, ocName, label);
+    const warnings = issuesForCprSlot(validation.warnings, ocName, label);
+    const issues = row.querySelector('.slot-issues');
+    if (issues) issues.innerHTML = slotIssuesHtml(errors, warnings);
+    row.classList.toggle('has-error', errors.length > 0);
+  }
+  refreshLiveStatus();
 }
 
 function handleChange(event) {
