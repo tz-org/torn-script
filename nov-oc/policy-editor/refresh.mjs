@@ -51,7 +51,8 @@ export function describeTornApiError(error) {
 
 /**
  * 校验 Torn `/v2/torn/organizedcrimes` 原始响应。
- * 除共享快照结构校验外，额外检查 difficulty / spawn / prerequisite 等字段类型。
+ * 只负责 Torn 响应形态映射（非对象、error 对象、缺/空 organizedcrimes）与中文错误包装，
+ * 字段类型等快照结构校验统一复用共享 validateSnapshot 标准。
  *
  * @returns {{ errors: string[], snapshot: object|null }}
  */
@@ -69,87 +70,8 @@ export function validateTornResponse(json) {
     return { errors: ['Torn 返回的 organizedcrimes 为空'], snapshot: null };
   }
 
-  const errors = [];
   const validation = validateSnapshot(json);
-  for (const item of validation.errors) errors.push(item.message);
-
-  json.organizedcrimes.forEach((oc, index) => {
-    if (!isPlainObject(oc)) return;
-    const label =
-      typeof oc.name === 'string' && oc.name.trim() !== '' ? `「${oc.name}」` : `organizedcrimes[${index}]`;
-    if (typeof oc.difficulty !== 'number' || !Number.isFinite(oc.difficulty)) {
-      errors.push(`Torn 返回的 OC ${label} 的 difficulty 字段类型异常（应为有限数字）`);
-    }
-    if (!isPlainObject(oc.spawn)) {
-      errors.push(`Torn 返回的 OC ${label} 的 spawn 字段类型异常（应为对象）`);
-    } else {
-      if (typeof oc.spawn.name !== 'string' || oc.spawn.name === '') {
-        errors.push(`Torn 返回的 OC ${label} 的 spawn.name 字段类型异常（应为非空字符串）`);
-      }
-      if (typeof oc.spawn.level !== 'number' || !Number.isFinite(oc.spawn.level)) {
-        errors.push(`Torn 返回的 OC ${label} 的 spawn.level 字段类型异常（应为有限数字）`);
-      }
-    }
-    if (
-      oc.prerequisite !== undefined &&
-      oc.prerequisite !== null &&
-      typeof oc.prerequisite !== 'string'
-    ) {
-      errors.push(`Torn 返回的 OC ${label} 的 prerequisite 字段类型异常（应为字符串或 null）`);
-    }
-    if (oc.description !== undefined && typeof oc.description !== 'string') {
-      errors.push(`Torn 返回的 OC ${label} 的 description 字段类型异常（应为字符串）`);
-    }
-    if (oc.scope !== undefined) {
-      if (!isPlainObject(oc.scope)) {
-        errors.push(`Torn 返回的 OC ${label} 的 scope 字段类型异常（应为对象）`);
-      } else {
-        for (const key of ['cost', 'return']) {
-          if (
-            oc.scope[key] !== undefined &&
-            (typeof oc.scope[key] !== 'number' || !Number.isFinite(oc.scope[key]))
-          ) {
-            errors.push(`Torn 返回的 OC ${label} 的 scope.${key} 字段类型异常（应为有限数字）`);
-          }
-        }
-      }
-    }
-    if (Array.isArray(oc.slots)) {
-      oc.slots.forEach((slot, slotIndex) => {
-        if (!isPlainObject(slot)) return;
-        const where = `OC ${label} 的 slots[${slotIndex}]`;
-        if (slot.name !== undefined && typeof slot.name !== 'string') {
-          errors.push(`Torn 返回的 ${where} 的 name 字段类型异常（应为字符串）`);
-        }
-        if (
-          isPlainObject(slot.position_info) &&
-          slot.position_info.number !== undefined &&
-          (typeof slot.position_info.number !== 'number' ||
-            !Number.isFinite(slot.position_info.number))
-        ) {
-          errors.push(`Torn 返回的 ${where} 的 position_info.number 字段类型异常（应为有限数字）`);
-        }
-        if (slot.required_item !== undefined && slot.required_item !== null) {
-          if (!isPlainObject(slot.required_item)) {
-            errors.push(`Torn 返回的 ${where} 的 required_item 字段类型异常（应为对象或 null）`);
-          } else {
-            const item = slot.required_item;
-            if (item.id !== undefined && (typeof item.id !== 'number' || !Number.isFinite(item.id))) {
-              errors.push(`Torn 返回的 ${where} 的 required_item.id 字段类型异常（应为有限数字）`);
-            }
-            if (item.name !== undefined && typeof item.name !== 'string') {
-              errors.push(`Torn 返回的 ${where} 的 required_item.name 字段类型异常（应为字符串）`);
-            }
-            if (item.is_used !== undefined && typeof item.is_used !== 'boolean') {
-              errors.push(`Torn 返回的 ${where} 的 required_item.is_used 字段类型异常（应为布尔值）`);
-            }
-          }
-        }
-      });
-    }
-  });
-
-  const unique = Array.from(new Set(errors));
+  const unique = Array.from(new Set(validation.errors.map((item) => item.message)));
   if (unique.length > 0) return { errors: unique, snapshot: null };
   return { errors: [], snapshot: cloneDeep(json) };
 }

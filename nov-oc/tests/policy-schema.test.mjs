@@ -13,11 +13,20 @@ function makeSnapshot(ocs) {
   return {
     organizedcrimes: ocs.map((oc) => ({
       name: oc.name,
+      description: 'description' in oc ? oc.description : `${oc.name} description`,
+      difficulty: 'difficulty' in oc ? oc.difficulty : 1,
+      spawn: 'spawn' in oc ? oc.spawn : { level: 1, name: 'λ' },
+      scope: 'scope' in oc ? oc.scope : { cost: 1, return: 2 },
+      prerequisite: 'prerequisite' in oc ? oc.prerequisite : null,
       slots: (oc.slots ?? oc.labels.map((label, index) => ({ id: `P${index + 1}`, label }))).map(
         (slot) => ({
-          name: slot.label,
-          position_info: { id: slot.id, label: slot.label, number: 1 },
-          required_item: null,
+          name: 'slotName' in slot ? slot.slotName : slot.label,
+          position_info: {
+            id: slot.id,
+            label: slot.label,
+            number: 'number' in slot ? slot.number : 1,
+          },
+          required_item: 'requiredItem' in slot ? slot.requiredItem : null,
         }),
       ),
     })),
@@ -229,6 +238,176 @@ test('validateSnapshot：position_info.label 缺失/空白/归一化重复失败
   assert.equal(normalized.errors.length, 1);
   assert.equal(normalized.errors[0].code, 'snapshot.slot_label_duplicate');
   assert.equal(normalized.errors[0].path, 'snapshot.organizedcrimes[0].slots[1].position_info.label');
+});
+
+test('validateSnapshot：关键字段类型异常逐项报错（difficulty/spawn/prerequisite/scope/岗位字段）', () => {
+  const cases = [
+    {
+      name: 'difficulty 非有限数字',
+      mutate: (oc) => {
+        oc.difficulty = '2';
+      },
+      code: 'snapshot.oc_difficulty_invalid',
+      path: 'snapshot.organizedcrimes[0].difficulty',
+      pattern: /difficulty 字段类型异常/,
+    },
+    {
+      name: 'difficulty 缺失',
+      mutate: (oc) => {
+        delete oc.difficulty;
+      },
+      code: 'snapshot.oc_difficulty_invalid',
+      path: 'snapshot.organizedcrimes[0].difficulty',
+      pattern: /difficulty 字段类型异常/,
+    },
+    {
+      name: 'spawn 非对象',
+      mutate: (oc) => {
+        oc.spawn = [];
+      },
+      code: 'snapshot.oc_spawn_invalid',
+      path: 'snapshot.organizedcrimes[0].spawn',
+      pattern: /spawn 字段类型异常/,
+    },
+    {
+      name: 'spawn.name 非非空字符串',
+      mutate: (oc) => {
+        oc.spawn.name = '';
+      },
+      code: 'snapshot.oc_spawn_name_invalid',
+      path: 'snapshot.organizedcrimes[0].spawn.name',
+      pattern: /spawn\.name 字段类型异常/,
+    },
+    {
+      name: 'spawn.level 非有限数字',
+      mutate: (oc) => {
+        oc.spawn.level = '1';
+      },
+      code: 'snapshot.oc_spawn_level_invalid',
+      path: 'snapshot.organizedcrimes[0].spawn.level',
+      pattern: /spawn\.level 字段类型异常/,
+    },
+    {
+      name: 'prerequisite 非字符串或 null',
+      mutate: (oc) => {
+        oc.prerequisite = 7;
+      },
+      code: 'snapshot.oc_prerequisite_invalid',
+      path: 'snapshot.organizedcrimes[0].prerequisite',
+      pattern: /prerequisite 字段类型异常/,
+    },
+    {
+      name: 'description 非字符串',
+      mutate: (oc) => {
+        oc.description = 123;
+      },
+      code: 'snapshot.oc_description_invalid',
+      path: 'snapshot.organizedcrimes[0].description',
+      pattern: /description 字段类型异常/,
+    },
+    {
+      name: 'scope 非对象',
+      mutate: (oc) => {
+        oc.scope = [];
+      },
+      code: 'snapshot.oc_scope_invalid',
+      path: 'snapshot.organizedcrimes[0].scope',
+      pattern: /scope 字段类型异常/,
+    },
+    {
+      name: 'scope.cost 非有限数字',
+      mutate: (oc) => {
+        oc.scope.cost = '1';
+      },
+      code: 'snapshot.oc_scope_cost_invalid',
+      path: 'snapshot.organizedcrimes[0].scope.cost',
+      pattern: /scope\.cost 字段类型异常/,
+    },
+    {
+      name: 'scope.return 非有限数字',
+      mutate: (oc) => {
+        oc.scope.return = null;
+      },
+      code: 'snapshot.oc_scope_return_invalid',
+      path: 'snapshot.organizedcrimes[0].scope.return',
+      pattern: /scope\.return 字段类型异常/,
+    },
+    {
+      name: 'slot.name 非字符串',
+      mutate: (oc) => {
+        oc.slots[0].name = 42;
+      },
+      code: 'snapshot.slot_name_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].name',
+      pattern: /slots\[0\].*name 字段类型异常/,
+    },
+    {
+      name: 'position_info.number 非有限数字',
+      mutate: (oc) => {
+        oc.slots[0].position_info.number = '1';
+      },
+      code: 'snapshot.slot_number_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].position_info.number',
+      pattern: /position_info\.number 字段类型异常/,
+    },
+    {
+      name: 'required_item 非对象或 null',
+      mutate: (oc) => {
+        oc.slots[0].required_item = 'Lockpicks';
+      },
+      code: 'snapshot.slot_required_item_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item',
+      pattern: /required_item 字段类型异常/,
+    },
+    {
+      name: 'required_item.id 非有限数字',
+      mutate: (oc) => {
+        oc.slots[0].required_item = { id: '1203', name: 'Lockpicks', is_used: false };
+      },
+      code: 'snapshot.slot_required_item_id_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item.id',
+      pattern: /required_item\.id 字段类型异常/,
+    },
+    {
+      name: 'required_item.name 非字符串',
+      mutate: (oc) => {
+        oc.slots[0].required_item = { id: 1203, name: 7, is_used: false };
+      },
+      code: 'snapshot.slot_required_item_name_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item.name',
+      pattern: /required_item\.name 字段类型异常/,
+    },
+    {
+      name: 'required_item.is_used 非布尔值',
+      mutate: (oc) => {
+        oc.slots[0].required_item = { id: 1203, name: 'Lockpicks', is_used: 'false' };
+      },
+      code: 'snapshot.slot_required_item_is_used_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item.is_used',
+      pattern: /required_item\.is_used 字段类型异常/,
+    },
+  ];
+  for (const item of cases) {
+    const snapshot = makeSnapshot([{ name: 'Field Crime', labels: ['Muscle'] }]);
+    item.mutate(snapshot.organizedcrimes[0]);
+    const result = validateSnapshot(snapshot);
+    const matched = result.errors.find((error) => error.code === item.code);
+    assert.ok(matched, `${item.name} 应产生 ${item.code}（实际：${result.errors.map((e) => e.code).join(', ')}）`);
+    assert.equal(matched.path, item.path);
+    assert.match(matched.message, item.pattern);
+    assert.equal(typeof matched.message, 'string');
+  }
+
+  // 可选字段缺失仍视为合法；prerequisite 空串与 null 均合法
+  const minimal = makeSnapshot([
+    { name: 'Minimal Crime', labels: ['Muscle'], prerequisite: '' },
+  ]);
+  delete minimal.organizedcrimes[0].description;
+  delete minimal.organizedcrimes[0].scope;
+  delete minimal.organizedcrimes[0].slots[0].required_item;
+  delete minimal.organizedcrimes[0].slots[0].name;
+  delete minimal.organizedcrimes[0].slots[0].position_info.number;
+  assert.deepEqual(validateSnapshot(minimal).errors, []);
 });
 
 // ---------------------------------------------------------------------------

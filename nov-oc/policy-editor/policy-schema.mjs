@@ -14,6 +14,9 @@
 //     （[{ name, norm, slots: [{ id, slotNumber, label, normLabel }] }]）。
 //     双顺序契约：OC 与岗位均保留 Torn API 原始数组顺序，不因排序丢失原序；
 //     slotNumber 是 position_info.id（P1…Pn）的数值编号，供生成器等消费点显式排序。
+//     字段类型校验覆盖 difficulty、spawn(name/level)、prerequisite、description、scope(cost/return)
+//     以及岗位 name、position_info.number、required_item(id/name/is_used)，生成器、页面基线与刷新共用同一标准。
+//     options.checkFieldTypes=false 仅用于编辑器目录等已通过严格校验后的防御性解析场景。
 //   - validatePolicy(policy, snapshotOrOcs) 校验人工策略；第二个参数可以是官方快照原始响应，
 //     也可以是 validateSnapshot() 返回的 `ocs`；返回归一化后的 `policy`（无错误时非 null）。
 
@@ -61,16 +64,180 @@ function slotNumber(id) {
   return Number(id.slice(1));
 }
 
+function validateSnapshotFieldTypes(oc, ocPath, name, errors) {
+  const label = `OC "${name}"`;
+  if (typeof oc.difficulty !== 'number' || !Number.isFinite(oc.difficulty)) {
+    errors.push(
+      issue(
+        'snapshot.oc_difficulty_invalid',
+        `${ocPath}.difficulty`,
+        `官方快照结构非法：${label} 的 difficulty 字段类型异常（应为有限数字）`,
+      ),
+    );
+  }
+  if (!isPlainObject(oc.spawn)) {
+    errors.push(
+      issue(
+        'snapshot.oc_spawn_invalid',
+        `${ocPath}.spawn`,
+        `官方快照结构非法：${label} 的 spawn 字段类型异常（应为对象）`,
+      ),
+    );
+  } else {
+    if (typeof oc.spawn.name !== 'string' || oc.spawn.name === '') {
+      errors.push(
+        issue(
+          'snapshot.oc_spawn_name_invalid',
+          `${ocPath}.spawn.name`,
+          `官方快照结构非法：${label} 的 spawn.name 字段类型异常（应为非空字符串）`,
+        ),
+      );
+    }
+    if (typeof oc.spawn.level !== 'number' || !Number.isFinite(oc.spawn.level)) {
+      errors.push(
+        issue(
+          'snapshot.oc_spawn_level_invalid',
+          `${ocPath}.spawn.level`,
+          `官方快照结构非法：${label} 的 spawn.level 字段类型异常（应为有限数字）`,
+        ),
+      );
+    }
+  }
+  if (
+    oc.prerequisite !== undefined &&
+    oc.prerequisite !== null &&
+    typeof oc.prerequisite !== 'string'
+  ) {
+    errors.push(
+      issue(
+        'snapshot.oc_prerequisite_invalid',
+        `${ocPath}.prerequisite`,
+        `官方快照结构非法：${label} 的 prerequisite 字段类型异常（应为字符串或 null）`,
+      ),
+    );
+  }
+  if (oc.description !== undefined && typeof oc.description !== 'string') {
+    errors.push(
+      issue(
+        'snapshot.oc_description_invalid',
+        `${ocPath}.description`,
+        `官方快照结构非法：${label} 的 description 字段类型异常（应为字符串）`,
+      ),
+    );
+  }
+  if (oc.scope !== undefined) {
+    if (!isPlainObject(oc.scope)) {
+      errors.push(
+        issue(
+          'snapshot.oc_scope_invalid',
+          `${ocPath}.scope`,
+          `官方快照结构非法：${label} 的 scope 字段类型异常（应为对象）`,
+        ),
+      );
+    } else {
+      for (const key of ['cost', 'return']) {
+        if (
+          oc.scope[key] !== undefined &&
+          (typeof oc.scope[key] !== 'number' || !Number.isFinite(oc.scope[key]))
+        ) {
+          errors.push(
+            issue(
+              `snapshot.oc_scope_${key}_invalid`,
+              `${ocPath}.scope.${key}`,
+              `官方快照结构非法：${label} 的 scope.${key} 字段类型异常（应为有限数字）`,
+            ),
+          );
+        }
+      }
+    }
+  }
+  if (!Array.isArray(oc.slots)) return;
+  oc.slots.forEach((slot, slotIndex) => {
+    if (!isPlainObject(slot)) return;
+    const slotLabel = `${label} 的 slots[${slotIndex}]`;
+    const slotPath = `${ocPath}.slots[${slotIndex}]`;
+    if (slot.name !== undefined && typeof slot.name !== 'string') {
+      errors.push(
+        issue(
+          'snapshot.slot_name_invalid',
+          `${slotPath}.name`,
+          `官方快照结构非法：${slotLabel} 的 name 字段类型异常（应为字符串）`,
+        ),
+      );
+    }
+    if (
+      isPlainObject(slot.position_info) &&
+      slot.position_info.number !== undefined &&
+      (typeof slot.position_info.number !== 'number' ||
+        !Number.isFinite(slot.position_info.number))
+    ) {
+      errors.push(
+        issue(
+          'snapshot.slot_number_invalid',
+          `${slotPath}.position_info.number`,
+          `官方快照结构非法：${slotLabel} 的 position_info.number 字段类型异常（应为有限数字）`,
+        ),
+      );
+    }
+    if (slot.required_item !== undefined && slot.required_item !== null) {
+      if (!isPlainObject(slot.required_item)) {
+        errors.push(
+          issue(
+            'snapshot.slot_required_item_invalid',
+            `${slotPath}.required_item`,
+            `官方快照结构非法：${slotLabel} 的 required_item 字段类型异常（应为对象或 null）`,
+          ),
+        );
+      } else {
+        const item = slot.required_item;
+        if (
+          item.id !== undefined &&
+          (typeof item.id !== 'number' || !Number.isFinite(item.id))
+        ) {
+          errors.push(
+            issue(
+              'snapshot.slot_required_item_id_invalid',
+              `${slotPath}.required_item.id`,
+              `官方快照结构非法：${slotLabel} 的 required_item.id 字段类型异常（应为有限数字）`,
+            ),
+          );
+        }
+        if (item.name !== undefined && typeof item.name !== 'string') {
+          errors.push(
+            issue(
+              'snapshot.slot_required_item_name_invalid',
+              `${slotPath}.required_item.name`,
+              `官方快照结构非法：${slotLabel} 的 required_item.name 字段类型异常（应为字符串）`,
+            ),
+          );
+        }
+        if (item.is_used !== undefined && typeof item.is_used !== 'boolean') {
+          errors.push(
+            issue(
+              'snapshot.slot_required_item_is_used_invalid',
+              `${slotPath}.required_item.is_used`,
+              `官方快照结构非法：${slotLabel} 的 required_item.is_used 字段类型异常（应为布尔值）`,
+            ),
+          );
+        }
+      }
+    }
+  });
+}
+
 /**
  * 校验官方快照结构并提取生成器/编辑器共用的归一化目录。
  * 收集全部可继续检查的错误（非首错即停），errors[0] 与生成器既有报错顺序一致。
  *
+ * @param {object} snapshot
+ * @param {{ checkFieldTypes?: boolean }} [options]
  * @returns {{ errors: Array<{code:string,path:string,message:string}>, warnings: Array, ocs: Array }}
  */
-export function validateSnapshot(snapshot) {
+export function validateSnapshot(snapshot, options = {}) {
   const errors = [];
   const warnings = [];
   const ocs = [];
+  const checkFieldTypes = !options || options.checkFieldTypes !== false;
 
   if (!isPlainObject(snapshot)) {
     errors.push(issue('snapshot.not_object', 'snapshot', '官方快照结构非法：顶层不是对象'));
@@ -209,6 +376,8 @@ export function validateSnapshot(snapshot) {
       const slotNumberValue = typeof id === 'string' && /^P\d+$/.test(id) ? slotNumber(id) : null;
       slots.push({ id, slotNumber: slotNumberValue, label, normLabel });
     });
+
+    if (checkFieldTypes) validateSnapshotFieldTypes(oc, ocPath, name, errors);
 
     if (slotsValid) {
       // 保持 Torn API 原始岗位数组顺序；需要按槽位编号排序的消费点自行基于 slotNumber 排序。
