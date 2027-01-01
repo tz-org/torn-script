@@ -45,7 +45,7 @@ import {
   requestTornSnapshot,
   snapshotDiffSummary,
 } from './refresh.mjs';
-import { formatWeight, getWeight } from './weights.mjs';
+import { formatSlotOption, formatWeight, formatWeightLabel, getWeight } from './weights.mjs';
 import { errorMessage, isPlainObject } from './util.mjs';
 
 const state = {
@@ -132,23 +132,18 @@ function difficultyBadge(difficulty, small) {
 function weightBadge(ocName, slotLabel) {
   const weight = getWeight(state.baseline.weights, ocName, slotLabel);
   if (weight === null) {
-    return '<span class="slot-weight" title="无权重数据">权重 —</span>';
+    return `<span class="slot-weight">${esc(formatWeightLabel(weight))}</span>`;
   }
-  return `<span class="slot-weight" title="原始权重 ${esc(
-    String(weight),
-  )}（界面取整显示）">权重<b>${esc(formatWeight(weight))}</b></span>`;
+  return `<span class="slot-weight">权重<b>${esc(formatWeight(weight))}</b></span>`;
 }
 
 function slotTagHtml(ocName, label) {
   const weight = getWeight(state.baseline.weights, ocName, label);
-  return `<span class="slot-tag">${esc(label)}${
-    weight === null ? '' : `<em>权重 ${esc(formatWeight(weight))}</em>`
-  }</span>`;
+  return `<span class="slot-tag">${esc(label)}<em>${esc(formatWeightLabel(weight))}</em></span>`;
 }
 
 function slotOptionText(ocName, label) {
-  const weight = getWeight(state.baseline.weights, ocName, label);
-  return weight === null ? label : `${label} · 权重 ${formatWeight(weight)}`;
+  return formatSlotOption(label, getWeight(state.baseline.weights, ocName, label));
 }
 
 function clampPercent(value) {
@@ -555,7 +550,7 @@ function renderDetail() {
       rows.join('') || '<p class="muted">该 OC 已没有岗位区间。</p>'
     }</div>` +
     addSlotRow +
-    '<p class="hint">绿 / 黄区间均为 0–100 的数字，直接键入数字（无上下调节按钮）；色条从 0 到 100，绿段 = 绿区、黄段 = 黄区（重叠时绿在上层）。岗位旁「权重」为权重源数值四舍五入取整显示（悬停可见原始值）。下限大于上限时脚本按空区间处理（只警告，不阻止导出）。</p>'
+    '<p class="hint">绿 / 黄区间均为 0–100 的数字，直接键入数字（无上下调节按钮）；色条从 0 到 100，绿段 = 绿区、黄段 = 黄区（重叠时绿在上层）。岗位旁「权重」为权重源数值四舍五入取整显示，缺失时显示「权重 —」。下限大于上限时脚本按空区间处理（只警告，不阻止导出）。</p>'
   );
 }
 

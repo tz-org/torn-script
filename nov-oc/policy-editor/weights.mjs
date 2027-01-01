@@ -24,3 +24,13 @@ export function formatWeight(weight) {
   if (typeof weight !== 'number' || !Number.isFinite(weight)) return '—';
   return String(Math.round(weight));
 }
+
+/** 权重文案：有值四舍五入取整，缺失统一显示「权重 —」。 */
+export function formatWeightLabel(weight) {
+  return `权重 ${formatWeight(weight)}`;
+}
+
+/** 添加岗位下拉文案：缺失显示「岗位名 · 权重 —」。 */
+export function formatSlotOption(label, weight) {
+  return `${label} · ${formatWeightLabel(weight)}`;
+}
