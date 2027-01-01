@@ -19,11 +19,11 @@ import { fileURLToPath } from 'node:url';
 import {
   buildData,
   fetchWeights,
-  normalizeName,
   runCli,
   TABLE_ORDER,
   WEIGHTS_URL,
 } from '../tools/build-data.mjs';
+import { normalizeName } from '../policy-editor/policy-schema.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(TEST_DIR, '..');
