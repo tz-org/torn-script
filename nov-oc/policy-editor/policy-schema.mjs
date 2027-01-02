@@ -418,8 +418,8 @@ function validateRangeField(range, where, path, errors) {
     }
     if (value < RANGE_VALUE_MIN || value > RANGE_VALUE_MAX) {
       errors.push(
-          issueWithValue(
-            'policy.cpr_range_out_of_bounds',
+        issueWithValue(
+          'policy.cpr_range_out_of_bounds',
           path,
           `人工策略非法：${where} 的数值 ${value} 不在 [${RANGE_VALUE_MIN}, ${RANGE_VALUE_MAX}] 内`,
           range,
