@@ -8,12 +8,11 @@
 //     （绿 65–100 / 黄 0–0）。
 //   - 区间输入允许暂存非法文本（空串/非数字），由共享校验模块 validatePolicy 给出结构性错误；
 //     语义问题（min>max、黄区上限高于绿区上限）只进入 warnings，不阻断。
-//   - 名单只能从当前官方快照的标准 OC 名切换；已有条目保持顺序，新增项按官方顺序追加。
+//   - 名单只能从当前官方快照的标准 OC 名切换；已有条目保持顺序，新增项按官方 API 原始顺序追加。
+//   - 官方岗位顺序按 API 原始数组顺序（共享归一化不按槽位编号重排）。
 
-import { LIST_TABLES, validatePolicy, validateSnapshot } from './policy-schema.mjs';
+import { LIST_TABLES, POLICY_TABLES, TABLE_NAMES, validatePolicy, validateSnapshot } from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
-
-const POLICY_TABLE_ORDER = Object.freeze(['OC_NOT_DO', 'CPRRange', 'RESTRICTION_OC_LIST']);
 
 export const DEFAULT_GREEN_RANGE = Object.freeze([65, 100]);
 export const DEFAULT_YELLOW_RANGE = Object.freeze([0, 0]);
@@ -43,11 +42,11 @@ export function cloneDeep(value) {
 function normalizeEditablePolicy(policy) {
   if (!isPlainObject(policy)) return {};
   const copy = {};
-  for (const table of POLICY_TABLE_ORDER) {
+  for (const table of POLICY_TABLES) {
     if (hasOwn(policy, table)) copy[table] = cloneDeep(policy[table]);
   }
   for (const key of Object.keys(policy)) {
-    if (!POLICY_TABLE_ORDER.includes(key)) copy[key] = cloneDeep(policy[key]);
+    if (!POLICY_TABLES.includes(key)) copy[key] = cloneDeep(policy[key]);
   }
   return copy;
 }
@@ -102,7 +101,7 @@ export function applySnapshot(state, snapshot) {
 
 /** 为官方 OC 显式添加 CPR 区间：按该 OC 当前快照的全部官方岗位预填绿 65–100 / 黄 0–0。 */
 export function addOcCpr(state, ocName) {
-  const cpr = state.policy.CPRRange;
+  const cpr = state.policy[TABLE_NAMES.CPRRange];
   if (!isPlainObject(cpr) || hasOwn(cpr, ocName)) return state;
   const slots = officialOcMap(state.snapshot).get(ocName);
   if (!slots) return state;
@@ -111,37 +110,42 @@ export function addOcCpr(state, ocName) {
     roles[label] = { greenRange: [...DEFAULT_GREEN_RANGE], yellowRange: [...DEFAULT_YELLOW_RANGE] };
   }
   const policy = cloneDeep(state.policy);
-  policy.CPRRange[ocName] = roles;
+  policy[TABLE_NAMES.CPRRange][ocName] = roles;
   return { ...state, policy };
 }
 
 /** 移除整个 OC 的 CPR 设置（恢复未设置）。 */
 export function removeOcCpr(state, ocName) {
-  if (!isPlainObject(state.policy.CPRRange) || !hasOwn(state.policy.CPRRange, ocName)) return state;
+  if (
+    !isPlainObject(state.policy[TABLE_NAMES.CPRRange]) ||
+    !hasOwn(state.policy[TABLE_NAMES.CPRRange], ocName)
+  ) {
+    return state;
+  }
   const policy = cloneDeep(state.policy);
-  delete policy.CPRRange[ocName];
+  delete policy[TABLE_NAMES.CPRRange][ocName];
   return { ...state, policy };
 }
 
 /** 移除单个岗位区间。 */
 export function removeSlotRange(state, ocName, label) {
-  if (!isPlainObject(state.policy.CPRRange)) return state;
-  const roles = state.policy.CPRRange[ocName];
+  if (!isPlainObject(state.policy[TABLE_NAMES.CPRRange])) return state;
+  const roles = state.policy[TABLE_NAMES.CPRRange][ocName];
   if (!isPlainObject(roles) || !hasOwn(roles, label)) return state;
   const policy = cloneDeep(state.policy);
-  delete policy.CPRRange[ocName][label];
+  delete policy[TABLE_NAMES.CPRRange][ocName][label];
   return { ...state, policy };
 }
 
 /** 显式添加官方存在但尚未设置的岗位区间（预填绿 65–100 / 黄 0–0）。 */
 export function addSlotRange(state, ocName, label) {
-  if (!isPlainObject(state.policy.CPRRange)) return state;
+  if (!isPlainObject(state.policy[TABLE_NAMES.CPRRange])) return state;
   const officialSlots = officialOcMap(state.snapshot).get(ocName);
   if (!officialSlots || !officialSlots.includes(label)) return state;
-  const roles = state.policy.CPRRange[ocName];
+  const roles = state.policy[TABLE_NAMES.CPRRange][ocName];
   if (!isPlainObject(roles) || hasOwn(roles, label)) return state;
   const policy = cloneDeep(state.policy);
-  policy.CPRRange[ocName][label] = {
+  policy[TABLE_NAMES.CPRRange][ocName][label] = {
     greenRange: [...DEFAULT_GREEN_RANGE],
     yellowRange: [...DEFAULT_YELLOW_RANGE],
   };
@@ -167,11 +171,11 @@ export function formatRangeInput(value) {
 export function setRangeValue(state, ocName, label, field, rawValue) {
   const position = RANGE_FIELD_POSITIONS[field];
   if (!position) return state;
-  if (!isPlainObject(state.policy.CPRRange)) return state;
-  const roles = state.policy.CPRRange[ocName];
+  if (!isPlainObject(state.policy[TABLE_NAMES.CPRRange])) return state;
+  const roles = state.policy[TABLE_NAMES.CPRRange][ocName];
   if (!isPlainObject(roles) || !isPlainObject(roles[label])) return state;
   const policy = cloneDeep(state.policy);
-  const item = policy.CPRRange[ocName][label];
+  const item = policy[TABLE_NAMES.CPRRange][ocName][label];
   const [key, index] = position;
   const values = Array.isArray(item[key]) ? item[key] : [];
   while (values.length <= index) values.push(undefined);
@@ -180,7 +184,7 @@ export function setRangeValue(state, ocName, label, field, rawValue) {
   return { ...state, policy };
 }
 
-/** 切换名单成员：只允许当前官方快照的标准 OC 名；新增项按官方顺序追加在已有条目之后。 */
+/** 切换名单项：只允许当前官方快照的标准 OC 名；新增项按官方顺序追加在已有条目之后。 */
 export function toggleListMembership(state, table, ocName) {
   if (!LIST_TABLES.includes(table)) return state;
   const current = state.policy[table];
@@ -217,7 +221,7 @@ export function toggleListMembership(state, table, ocName) {
 export function checkPolicyReferences(policy, snapshot) {
   const official = officialOcMap(snapshot);
   const source = isPlainObject(policy) ? policy : {};
-  const cpr = isPlainObject(source.CPRRange) ? source.CPRRange : {};
+  const cpr = isPlainObject(source[TABLE_NAMES.CPRRange]) ? source[TABLE_NAMES.CPRRange] : {};
   const cprUnknownOcs = [];
   const cprUnknownSlots = [];
 
@@ -248,19 +252,24 @@ export function checkPolicyReferences(policy, snapshot) {
   return { cprUnknownOcs, cprUnknownSlots, listUnknown };
 }
 
-/** 用共享校验模块校验当前编辑态策略；errors（结构性错误与失效引用）进入阻断原因，warnings 不阻断。 */
+/**
+ * 用共享校验模块校验当前编辑态策略；errors（结构性错误与失效引用）进入阻断原因，warnings 不阻断。
+ * structuralErrors / referenceErrors 与共享校验模块同一分类，供界面区分展示；失效引用修正后阻断自动解除。
+ */
 export function validateEditor(state) {
   const result = validatePolicy(state.policy, state.snapshot);
   return {
     errors: result.errors,
     warnings: result.warnings,
+    structuralErrors: result.structuralErrors,
+    referenceErrors: result.referenceErrors,
     blocking: result.errors.length > 0,
     blockingReasons: result.errors.map((item) => item.message),
   };
 }
 
 function cprOcPrefix(ocName) {
-  return `policy.CPRRange[${JSON.stringify(ocName)}]`;
+  return `policy.${TABLE_NAMES.CPRRange}[${JSON.stringify(ocName)}]`;
 }
 
 function cprSlotPrefix(ocName, label) {
@@ -318,8 +327,8 @@ export function computePolicyDiff(baselinePolicy, currentPolicy) {
     };
   }
 
-  const baseCpr = isPlainObject(base.CPRRange) ? base.CPRRange : {};
-  const curCpr = isPlainObject(current.CPRRange) ? current.CPRRange : {};
+  const baseCpr = isPlainObject(base[TABLE_NAMES.CPRRange]) ? base[TABLE_NAMES.CPRRange] : {};
+  const curCpr = isPlainObject(current[TABLE_NAMES.CPRRange]) ? current[TABLE_NAMES.CPRRange] : {};
   const ocAdded = Object.keys(curCpr).filter((oc) => !hasOwn(baseCpr, oc));
   const ocRemoved = Object.keys(baseCpr).filter((oc) => !hasOwn(curCpr, oc));
   const slotsAdded = [];
@@ -364,17 +373,19 @@ export function computeChangeSummary(state) {
     diff.cpr.slotsAdded.length +
     diff.cpr.slotsChanged.length +
     diff.cpr.slotsRemoved.length;
-  const notDoCount = diff.lists.OC_NOT_DO.added.length + diff.lists.OC_NOT_DO.removed.length;
+  const notDoCount =
+    diff.lists[TABLE_NAMES.OC_NOT_DO].added.length + diff.lists[TABLE_NAMES.OC_NOT_DO].removed.length;
   const restrictCount =
-    diff.lists.RESTRICTION_OC_LIST.added.length + diff.lists.RESTRICTION_OC_LIST.removed.length;
+    diff.lists[TABLE_NAMES.RESTRICTION_OC_LIST].added.length +
+    diff.lists[TABLE_NAMES.RESTRICTION_OC_LIST].removed.length;
   const snapshotCount = state.snapshotRefreshed ? 1 : 0;
   return {
     diff,
     dirtyCount: cprCount + notDoCount + restrictCount + snapshotCount,
     breakdown: {
-      CPRRange: cprCount,
-      OC_NOT_DO: notDoCount,
-      RESTRICTION_OC_LIST: restrictCount,
+      [TABLE_NAMES.CPRRange]: cprCount,
+      [TABLE_NAMES.OC_NOT_DO]: notDoCount,
+      [TABLE_NAMES.RESTRICTION_OC_LIST]: restrictCount,
       snapshot: snapshotCount,
     },
     snapshotChanged: snapshotCount > 0,

@@ -2,12 +2,13 @@
 // 基线从 main 的 raw 地址读取，校验与展示纯逻辑见 catalog.mjs / weights.mjs / baseline.mjs / editor.mjs。
 
 import { loadBaseline, loadWeights } from './baseline.mjs';
+import { LIST_TABLES, TABLE_LABELS, TABLE_NAMES } from './policy-schema.mjs';
 import {
   UNCLASSIFIED_GROUP,
   allDifficulties,
   allSpawnNames,
   buildCatalog,
-  countGroupMembers,
+  countGroupOcs,
   filterCatalog,
 } from './catalog.mjs';
 import {
@@ -45,8 +46,15 @@ import {
   requestTornSnapshot,
   snapshotDiffSummary,
 } from './refresh.mjs';
-import { formatWeight, getWeight } from './weights.mjs';
-import { errorMessage, isPlainObject } from './util.mjs';
+import {
+  formatSlotOption,
+  formatWeightLabel,
+  getWeight,
+  weightBadgeHtml,
+} from './weights.mjs';
+import { errorMessage, esc, formatIssueValue, isPlainObject } from './util.mjs';
+
+const CPR_LABEL = TABLE_LABELS[TABLE_NAMES.CPRRange];
 
 const state = {
   phase: 'loading',
@@ -65,14 +73,6 @@ const state = {
 let activeRefresh = null;
 let refreshRequestSeq = 0;
 
-function esc(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /* ---------- 编辑状态辅助 ---------- */
 
 function rebuildCatalog() {
@@ -86,7 +86,7 @@ function currentValidation() {
 function ensureSelectionValid() {
   if (!state.catalog) return;
   if (state.selectedOC && state.catalog.byName.has(state.selectedOC)) return;
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   const cprNames = isPlainObject(cpr) ? Object.keys(cpr) : [];
   state.selectedOC =
     cprNames.find((name) => state.catalog.byName.has(name)) ||
@@ -95,7 +95,7 @@ function ensureSelectionValid() {
 }
 
 function cprSlotRanges(name) {
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   if (!isPlainObject(cpr) || !Object.prototype.hasOwnProperty.call(cpr, name)) return null;
   const slotRanges = cpr[name];
   return isPlainObject(slotRanges) ? slotRanges : null;
@@ -130,25 +130,16 @@ function difficultyBadge(difficulty, small) {
 }
 
 function weightBadge(ocName, slotLabel) {
-  const weight = getWeight(state.baseline.weights, ocName, slotLabel);
-  if (weight === null) {
-    return '<span class="slot-weight" title="无权重数据">权重 —</span>';
-  }
-  return `<span class="slot-weight" title="原始权重 ${esc(
-    String(weight),
-  )}（界面取整显示）">权重<b>${esc(formatWeight(weight))}</b></span>`;
+  return weightBadgeHtml(getWeight(state.baseline.weights, ocName, slotLabel));
 }
 
 function slotTagHtml(ocName, label) {
   const weight = getWeight(state.baseline.weights, ocName, label);
-  return `<span class="slot-tag">${esc(label)}${
-    weight === null ? '' : `<em>权重 ${esc(formatWeight(weight))}</em>`
-  }</span>`;
+  return `<span class="slot-tag">${esc(label)}<em>${esc(formatWeightLabel(weight))}</em></span>`;
 }
 
 function slotOptionText(ocName, label) {
-  const weight = getWeight(state.baseline.weights, ocName, label);
-  return weight === null ? label : `${label} · 权重 ${formatWeight(weight)}`;
+  return formatSlotOption(label, getWeight(state.baseline.weights, ocName, label));
 }
 
 function clampPercent(value) {
@@ -273,23 +264,21 @@ function statusToggleHtml() {
 /* ---------- 页签/表格映射与标题 ---------- */
 
 function tableOfTab(tab) {
-  if (tab === 'notdo') return 'OC_NOT_DO';
-  if (tab === 'restrict') return 'RESTRICTION_OC_LIST';
+  if (tab === 'notdo') return TABLE_NAMES.OC_NOT_DO;
+  if (tab === 'restrict') return TABLE_NAMES.RESTRICTION_OC_LIST;
   return null;
 }
 
-function ocItemTitle(entry, index, isChain) {
+function ocItemTitle(entry) {
   if (entry && !entry.inSnapshot) return '不在官方快照';
   if (entry && entry.prerequisite) return `前置：${entry.prerequisite}`;
-  if (isChain && index === 0) return '链条起点';
-  if (isChain && index > 0) return '链条成员';
   return '';
 }
 
 /* ---------- 侧栏分组与链条 ---------- */
 
 function groupHeadHtml(group, collapsed, isSet, selectedLabel) {
-  const counts = countGroupMembers(group, isSet);
+  const counts = countGroupOcs(group, isSet);
   const isUnclassified = group.name === UNCLASSIFIED_GROUP;
   const title = isUnclassified ? '未分类' : `spawn ${group.name}`;
   return (
@@ -306,15 +295,15 @@ function groupHeadHtml(group, collapsed, isSet, selectedLabel) {
 }
 
 function renderSidebarUnit(unit) {
-  const isChain = unit.members.length > 1;
-  const rows = unit.members
+  const isChain = unit.chain.length > 1;
+  const rows = unit.chain
     .map((name, index) => {
       const entry = state.catalog.byName.get(name);
       const slotRanges = cprSlotRanges(name);
       const set = slotRanges !== null;
       const meta = set ? `已设置 ${Object.keys(slotRanges).length} 岗位` : '未设置';
       const isChild = index > 0;
-      const title = ocItemTitle(entry, index, isChain);
+      const title = ocItemTitle(entry);
       return (
         `<button class="oc-item${state.selectedOC === name ? ' active' : ''}${
           isChild ? ' chain-child' : ''
@@ -332,7 +321,7 @@ function renderSidebarUnit(unit) {
   return (
     '<div class="chain-unit has-chain">' +
     '<div class="chain-head"><span class="chain-tagline">前置链条</span>' +
-    `<span class="chain-flow">${unit.members
+    `<span class="chain-flow">${unit.chain
       .map((name) => esc(name))
       .join(' <span class="arrow">→</span> ')}</span></div>` +
     rows +
@@ -359,22 +348,22 @@ function renderCprListContent() {
 
 function chainBoxHtml(ocName) {
   const unit = state.catalog.unitOf.get(ocName);
-  if (!unit || unit.members.length < 2) return '';
+  if (!unit || unit.chain.length < 2) return '';
   return (
     '<div class="chain-box">' +
     `<div class="chain-box-title">前置链条 · 按链首「${esc(
       unit.root,
     )}」的 spawn ${esc(unit.groupName)} 分组，整条链一起显示</div>` +
     '<div class="chain-track">' +
-    unit.members
-      .map((member, index) => {
-        const entry = state.catalog.byName.get(member);
+    unit.chain
+      .map((name, index) => {
+        const entry = state.catalog.byName.get(name);
         return (
           (index ? '<span class="chain-arrow">→</span>' : '') +
-          `<button class="chain-node${member === ocName ? ' on' : ''}" type="button" data-action="select-oc" data-oc="${esc(
-            member,
+          `<button class="chain-node${name === ocName ? ' on' : ''}" type="button" data-action="select-oc" data-oc="${esc(
+            name,
           )}">${difficultyBadge(entry ? entry.difficulty : null, true)}<span>${esc(
-            member,
+            name,
           )}</span></button>`
         );
       })
@@ -493,7 +482,7 @@ function renderDetail() {
     let noteHtml = '';
     if (!info) {
       noteHtml =
-        '<p class="hint" style="margin-top:0">该名称被人工策略引用，但不在当前官方快照中（归入未分类组）；未设置 CPR 区间且无法按官方岗位添加，请在策略中移除该引用。</p>';
+        `<p class="hint" style="margin-top:0">该名称被人工策略引用，但不在当前官方快照中（归入未分类组）；未设置 ${CPR_LABEL}且无法按官方岗位添加，请在策略中移除该引用。</p>`;
     }
     const slotTags = info
       ? `<div class="slot-tags">${info.slots.map((slot) => slotTagHtml(name, slot.label)).join('')}</div>`
@@ -501,10 +490,10 @@ function renderDetail() {
     const addButton = info
       ? `<button class="btn primary" type="button" data-action="add-oc-cpr" data-oc="${esc(
           name,
-        )}">添加 CPR 区间</button>`
+        )}">添加 ${CPR_LABEL}</button>`
       : '';
     const addHint = info
-      ? '<p class="tiny" style="margin-top:10px">点击「添加 CPR 区间」后按该 OC 的官方全部岗位预填「绿 65–100 / 黄 0–0」，之后逐岗位调整。</p>'
+      ? `<p class="tiny" style="margin-top:10px">点击「添加 ${CPR_LABEL}」后按该 OC 的官方全部岗位预填「绿 65–100 / 黄 0–0」，之后逐岗位调整。</p>`
       : '';
     return (
       head +
@@ -512,7 +501,7 @@ function renderDetail() {
       noteHtml +
       ocIssuesBlock +
       '<div class="empty-state">' +
-      '<h3>这个 OC 还没有 CPR 区间</h3>' +
+      `<h3>这个 OC 还没有 ${CPR_LABEL}</h3>` +
       '<p>未设置：没有区间定义时，脚本不会对该 OC 的任何岗位做 CPR 归类（不标绿 / 黄 / 红），也不显示方向提示；未设置的 OC 不会自动补全。</p>' +
       slotTags +
       addButton +
@@ -531,7 +520,7 @@ function renderDetail() {
   const addSlotRow = missing.length
     ? '<div class="add-slot-row">' +
       `<span class="muted">官方还有 ${missing.length} 个岗位未设置：</span>` +
-      `<select data-add-slot data-oc="${esc(name)}" aria-label="选择要添加 CPR 区间的官方岗位">` +
+      `<select data-add-slot data-oc="${esc(name)}" aria-label="选择要添加 ${CPR_LABEL}的官方岗位">` +
       missing
         .map(
           (slot) =>
@@ -546,7 +535,7 @@ function renderDetail() {
     : '';
   const orphanNote = info
     ? ''
-    : '<p class="hint" style="margin-top:0">该名称不在当前官方快照中；请移除该 OC 的 CPR 区间或修正引用。</p>';
+    : `<p class="hint" style="margin-top:0">该名称不在当前官方快照中；请移除该 OC 的 ${CPR_LABEL}或修正引用。</p>`;
 
   return (
     head +
@@ -557,7 +546,7 @@ function renderDetail() {
       rows.join('') || '<p class="muted">该 OC 已没有岗位区间。</p>'
     }</div>` +
     addSlotRow +
-    '<p class="hint">绿 / 黄区间均为 0–100 的数字，直接键入数字（无上下调节按钮）；色条从 0 到 100，绿段 = 绿区、黄段 = 黄区（重叠时绿在上层）。岗位旁「权重」为权重源数值四舍五入取整显示（悬停可见原始值）。下限大于上限时脚本按空区间处理（只警告，不阻止导出）。</p>'
+    '<p class="hint">绿 / 黄区间均为 0–100 的数字，直接键入数字（无上下调节按钮）；色条从 0 到 100，绿段 = 绿区、黄段 = 黄区（重叠时绿在上层）。岗位旁「权重」为权重源数值四舍五入取整显示，缺失时显示「权重 —」。下限大于上限时脚本按空区间处理（只警告，不阻止导出）。</p>'
   );
 }
 
@@ -565,8 +554,8 @@ function renderDetail() {
 
 function renderListGroups(table, extras) {
   const list = listOfTable(table);
-  const memberSet = new Set(list);
-  const isSet = (name) => memberSet.has(name);
+  const listSet = new Set(list);
+  const isSet = (name) => listSet.has(name);
   const groups = filterCatalog(state.catalog, {
     spawnName: state.filter.spawnName,
     difficulty: state.filter.difficulty,
@@ -574,7 +563,7 @@ function renderListGroups(table, extras) {
     status: state.filter.status,
     isSet,
   });
-  const isNotDo = table === 'OC_NOT_DO';
+  const isNotDo = table === TABLE_NAMES.OC_NOT_DO;
   const parts = [];
 
   // 名单只能从当前官方快照的标准 OC 名中切换：未分类组里的失效引用单独列出
@@ -583,12 +572,12 @@ function renderListGroups(table, extras) {
       const units = group.units
         .map((unit) => ({
           ...unit,
-          members: unit.members.filter((name) => {
+          chain: unit.chain.filter((name) => {
             const entry = state.catalog.byName.get(name);
             return entry && entry.inSnapshot;
           }),
         }))
-        .filter((unit) => unit.members.length > 0);
+        .filter((unit) => unit.chain.length > 0);
       return { ...group, units };
     })
     .filter((group) => group.units.length > 0);
@@ -604,11 +593,11 @@ function renderListGroups(table, extras) {
           if (collapsed) return `<div class="list-group">${head}</div>`;
           const chips = [];
           for (const unit of group.units) {
-            unit.members.forEach((name, index) => {
+            unit.chain.forEach((name, index) => {
               const entry = state.catalog.byName.get(name);
-              const on = memberSet.has(name);
+              const on = listSet.has(name);
               const isChild = index > 0;
-              const title = ocItemTitle(entry, index, unit.members.length > 1);
+              const title = ocItemTitle(entry);
               chips.push(
                 `<button type="button" class="chip ${isNotDo ? 'chip-red' : 'chip-amber'}${
                   on ? ' on' : ''
@@ -656,10 +645,10 @@ function renderListGroups(table, extras) {
 }
 
 function renderListPanel(table) {
-  const isNotDo = table === 'OC_NOT_DO';
+  const isNotDo = table === TABLE_NAMES.OC_NOT_DO;
   const list = listOfTable(table);
   const extras = getUnknownListEntries(table);
-  const title = isNotDo ? '不参与名单' : '限制名单';
+  const title = TABLE_LABELS[table];
   const desc = isNotDo
     ? '无条件排到末尾、不参与正常排序的 OC。'
     : '仅当卡片存在真实成员时才按正常规则处理，否则排到末尾的 OC。';
@@ -780,7 +769,7 @@ function renderVisualPolicyDiffHtml(diff) {
     if (ocChanged.length > 0) metas.push(`修改 ${ocChanged.length} 个 OC`);
     if (ocRemoved.length > 0) metas.push(`移除 ${ocRemoved.length} 个 OC`);
     html +=
-      '<div class="vd-sec"><div class="vd-sec-head"><h4>CPR 区间</h4>' +
+      `<div class="vd-sec"><div class="vd-sec-head"><h4>${TABLE_LABELS[TABLE_NAMES.CPRRange]}</h4>` +
       `<span>${esc(metas.join(' · '))}</span></div><div class="vd-cards">`;
     for (const item of ocAdded) {
       const labels = Object.keys(item.roles);
@@ -1059,6 +1048,9 @@ function snapshotOverviewPillsHtml(diff) {
   }
   if (diff.counts.removed > 0) {
     out.push(`<span class="vd-pill del">删除 OC ${diff.counts.removed}</span>`);
+  }
+  if (diff.counts.reorder > 0) {
+    out.push(`<span class="vd-pill mod">岗位顺序变化 ${diff.counts.reorder} 个 OC</span>`);
   }
   if (diff.order.changed) out.push('<span class="vd-pill mod">顶层 OC 顺序变化</span>');
   out.push(`<span class="vd-pill">未变化 OC ${diff.unchangedCount}</span>`);
@@ -1445,12 +1437,10 @@ function renderTabBody() {
 function renderSummaryActions() {
   const summary = computeChangeSummary(state.editor);
   const exportStatus = getExportStatus(state.editor);
-  const breakdown = [];
-  if (summary.breakdown.CPRRange > 0) breakdown.push(`CPR 区间 ${summary.breakdown.CPRRange}`);
-  if (summary.breakdown.OC_NOT_DO > 0) breakdown.push(`不参与名单 ${summary.breakdown.OC_NOT_DO}`);
-  if (summary.breakdown.RESTRICTION_OC_LIST > 0) {
-    breakdown.push(`限制名单 ${summary.breakdown.RESTRICTION_OC_LIST}`);
-  }
+  // 展示顺序固定为 CPR 区间在前、两张名单表在后（与页签一致），按策略表常量单次遍历生成。
+  const breakdown = [TABLE_NAMES.CPRRange, ...LIST_TABLES]
+    .filter((table) => summary.breakdown[table] > 0)
+    .map((table) => `${TABLE_LABELS[table]} ${summary.breakdown[table]}`);
   if (summary.breakdown.snapshot > 0) breakdown.push('官方快照 1');
   const breakdownTitle = breakdown.length > 0 ? `改动构成：${breakdown.join('、')}` : '当前与 main 基线一致';
 
@@ -1522,15 +1512,19 @@ function renderStatusBanners() {
 
 function renderTabsHtml() {
   const officialCount = state.catalog.officialOcs.length;
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   const cprCount = (isPlainObject(cpr) ? Object.keys(cpr) : []).filter((name) => {
     const entry = state.catalog.byName.get(name);
     return entry && entry.inSnapshot;
   }).length;
   const tabs = [
-    ['cpr', 'CPR 区间', `${cprCount}/${officialCount} OC`],
-    ['notdo', '不参与名单', `${listOfTable('OC_NOT_DO').length} 项`],
-    ['restrict', '限制名单', `${listOfTable('RESTRICTION_OC_LIST').length} 项`],
+    ['cpr', TABLE_LABELS[TABLE_NAMES.CPRRange], `${cprCount}/${officialCount} OC`],
+    ['notdo', TABLE_LABELS[TABLE_NAMES.OC_NOT_DO], `${listOfTable(TABLE_NAMES.OC_NOT_DO).length} 项`],
+    [
+      'restrict',
+      TABLE_LABELS[TABLE_NAMES.RESTRICTION_OC_LIST],
+      `${listOfTable(TABLE_NAMES.RESTRICTION_OC_LIST).length} 项`,
+    ],
   ];
   return (
     '<nav class="tabs" role="tablist" aria-label="人工策略三张表">' +
@@ -1597,6 +1591,35 @@ async function retryWeights() {
   if (state.phase === 'ready' && state.editor) renderAll({ preserveScroll: true });
 }
 
+function renderErrorIssueList(error) {
+  const issues = error && Array.isArray(error.issues) ? error.issues : [];
+  if (issues.length > 0) {
+    return (
+      '<ul class="error-list error-issues" data-error-issues>' +
+      issues
+        .map((item) => {
+          const hasValue = Object.prototype.hasOwnProperty.call(item, 'value');
+          return (
+            `<li data-error-path="${esc(item.path || '')}">` +
+            `<code class="err-path">${esc(item.path || '（未知位置）')}</code>` +
+            `<span class="err-msg">${esc(item.message || '')}</span>` +
+            (hasValue
+              ? `<span class="err-value">当前值：<code>${esc(formatIssueValue(item.value, 240))}</code></span>`
+              : '') +
+            '</li>'
+          );
+        })
+        .join('') +
+      '</ul>'
+    );
+  }
+  const lines =
+    error && Array.isArray(error.errors) && error.errors.length > 0
+      ? error.errors
+      : [error && error.error ? error.error : '未知错误'];
+  return `<ul class="error-list">${lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`;
+}
+
 function renderRoot() {
   const app = document.getElementById('app');
   if (!app) return;
@@ -1611,17 +1634,18 @@ function renderRoot() {
   }
 
   if (state.phase === 'error') {
-    const lines =
-      state.error && Array.isArray(state.error.errors) && state.error.errors.length > 0
-        ? state.error.errors
-        : [state.error && state.error.error ? state.error.error : '未知错误'];
+    const isPolicyStructure = !!state.error && state.error.errorKind === 'policy-structure';
     app.innerHTML =
-      '<div class="state-wrap"><div class="panel state-panel error-state">' +
-      '<h2>基线加载失败</h2>' +
-      '<p>无法从 main 读取有效的基线数据；基线未知时不会显示任何策略内容。</p>' +
-      `<ul class="error-list">${lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>` +
+      '<div class="state-wrap"><div class="panel state-panel error-state" data-error-state>' +
+      `<h2>${isPolicyStructure ? '人工策略结构错误' : '基线加载失败'}</h2>` +
+      `<p>${
+        isPolicyStructure
+          ? 'main 上的人工策略存在结构性错误，无法安全进入编辑；错误明细（位置与当前值）如下，修正并合并后请重试。'
+          : '无法从 main 读取有效的基线数据；基线未知时不会显示任何策略内容。'
+      }</p>` +
+      renderErrorIssueList(state.error) +
       '<p class="muted" style="margin-top:10px">请检查网络连接后重试；若 main 上的 JSON 有结构错误，请先修复并合并。</p>' +
-      '<button class="btn primary" type="button" data-action="retry">重试</button>' +
+      '<button class="btn primary" type="button" data-action="retry" data-error-retry>重试</button>' +
       '</div></div>';
     return;
   }
@@ -1704,7 +1728,7 @@ function handleAddOcCpr(ocName) {
   state.selectedOC = ocName;
   ensureGroupExpandedFor(ocName);
   renderAll({ preserveScroll: true });
-  showToast(`已为「${ocName}」添加 CPR 区间（按官方岗位预填 绿 65–100 / 黄 0–0）`);
+  showToast(`已为「${ocName}」添加 ${CPR_LABEL}（按官方岗位预填 绿 65–100 / 黄 0–0）`);
 }
 
 function handleRemoveOcCpr(ocName) {
@@ -1713,7 +1737,7 @@ function handleRemoveOcCpr(ocName) {
   state.editor = next;
   rebuildCatalog();
   renderAll({ preserveScroll: true });
-  showToast(`已移除「${ocName}」的整个 CPR 区间`);
+  showToast(`已移除「${ocName}」的整个 ${CPR_LABEL}`);
 }
 
 function handleRemoveSlot(ocName, label) {
@@ -1738,7 +1762,7 @@ function handleAddSlot(ocName) {
 }
 
 function handleToggleList(table, ocName) {
-  if (table !== 'OC_NOT_DO' && table !== 'RESTRICTION_OC_LIST') return;
+  if (!LIST_TABLES.includes(table)) return;
   const next = toggleListMembership(state.editor, table, ocName);
   if (next === state.editor) return;
   state.editor = next;
@@ -1802,7 +1826,7 @@ async function load() {
   state.tab = 'cpr';
   state.filter = { spawnName: '', difficulty: '', query: '', status: 'all' };
   state.collapsedGroups = Object.create(null);
-  const cpr = state.editor.policy.CPRRange;
+  const cpr = state.editor.policy[TABLE_NAMES.CPRRange];
   const cprNames = isPlainObject(cpr) ? Object.keys(cpr) : [];
   state.selectedOC =
     cprNames.find((name) => catalog.byName.has(name)) ||

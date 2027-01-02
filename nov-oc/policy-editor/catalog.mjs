@@ -2,31 +2,19 @@
 //
 // 零依赖、标准 ESM，浏览器与 Node 共用。
 // 约定：
-//   - 分组键为官方 spawn.name；spawn.name 缺失为空时归入「未分类」。
-//   - 组顺序与组内顺序遵循官方 API 数组顺序（unit 以链首在官方数组中的下标排序）。
-//   - 带 prerequisite 的 OC 整条链归到链首 OC 的 spawn 分组，成员在组内相邻。
+//   - 分组键为官方 spawn.name（已通过共享校验，必为非空字符串）；孤儿引用（无 spawn）归入「未分类」。
+//   - 组顺序与组内顺序遵循官方 API 数组顺序（含 OC 与岗位原始顺序，unit 以链首在官方数组中的下标排序）；
+//     不使用槽位编号重排岗位。
+//   - 带 prerequisite 的 OC 整条链归到链首 OC 的 spawn 分组，链式OC 在组内相邻。
 //   - 人工策略中引用了但不在官方快照内的标准 OC 名（孤儿）统一归入末尾的「未分类」组。
 
-import { normalizeName, validateSnapshot } from './policy-schema.mjs';
+import { LIST_TABLES, TABLE_NAMES, normalizeName, validateSnapshot } from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
 
 export const UNCLASSIFIED_GROUP = '未分类';
 
 function groupNameOf(spawn) {
-  if (spawn && typeof spawn.name === 'string' && spawn.name !== '') return spawn.name;
-  return UNCLASSIFIED_GROUP;
-}
-
-function finiteOrNull(value) {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function spawnOf(raw) {
-  if (!isPlainObject(raw.spawn)) return null;
-  return {
-    level: finiteOrNull(raw.spawn.level),
-    name: typeof raw.spawn.name === 'string' && raw.spawn.name !== '' ? raw.spawn.name : null,
-  };
+  return spawn === null ? UNCLASSIFIED_GROUP : spawn.name;
 }
 
 /**
@@ -42,10 +30,10 @@ export function collectPolicyOrphanNames(policy, officialNames) {
     names.push(name);
   };
   if (isPlainObject(policy)) {
-    if (isPlainObject(policy.CPRRange)) {
-      for (const name of Object.keys(policy.CPRRange)) add(name);
+    if (isPlainObject(policy[TABLE_NAMES.CPRRange])) {
+      for (const name of Object.keys(policy[TABLE_NAMES.CPRRange])) add(name);
     }
-    for (const table of ['OC_NOT_DO', 'RESTRICTION_OC_LIST']) {
+    for (const table of LIST_TABLES) {
       if (Array.isArray(policy[table])) {
         for (const name of policy[table]) add(name);
       }
@@ -76,8 +64,8 @@ export function buildCatalog(snapshot, policy = null) {
     return {
       name: norm.name,
       norm: norm.norm,
-      difficulty: finiteOrNull(raw.difficulty),
-      spawn: spawnOf(raw),
+      difficulty: raw.difficulty,
+      spawn: { level: raw.spawn.level, name: raw.spawn.name },
       prerequisite,
       slots: norm.slots.map((slot) => ({ id: slot.id, label: slot.label })),
       inSnapshot: true,
@@ -115,12 +103,12 @@ export function buildCatalog(snapshot, policy = null) {
 
   const units = [];
   const pushOfficialUnit = (root) => {
-    const members = [];
-    collect(root, members);
+    const chain = [];
+    collect(root, chain);
     const rootOc = byName.get(root);
     units.push({
       root,
-      members,
+      chain,
       index: indexOf.get(root),
       spawn: rootOc.spawn,
       groupName: groupNameOf(rootOc.spawn),
@@ -152,7 +140,7 @@ export function buildCatalog(snapshot, policy = null) {
   for (const orphan of orphans) {
     units.push({
       root: orphan.name,
-      members: [orphan.name],
+      chain: [orphan.name],
       index: Infinity,
       spawn: null,
       groupName: UNCLASSIFIED_GROUP,
@@ -167,7 +155,7 @@ export function buildCatalog(snapshot, policy = null) {
     if (!group) {
       group = {
         name: unit.groupName,
-        level: unit.spawn ? finiteOrNull(unit.spawn.level) : null,
+        level: unit.spawn ? unit.spawn.level : null,
         units: [],
       };
       groupByName.set(unit.groupName, group);
@@ -178,7 +166,7 @@ export function buildCatalog(snapshot, policy = null) {
 
   const unitOf = new Map();
   for (const unit of units) {
-    for (const member of unit.members) unitOf.set(member, unit);
+    for (const name of unit.chain) unitOf.set(name, unit);
   }
 
   return {
@@ -205,20 +193,20 @@ export function filterCatalog(catalog, filters = {}) {
     if (spawnName && group.name !== spawnName) continue;
     const units = group.units.filter((unit) => {
       if (difficulty) {
-        const hasDifficulty = unit.members.some((name) => {
+        const hasDifficulty = unit.chain.some((name) => {
           const entry = catalog.byName.get(name);
           return entry && entry.difficulty !== null && String(entry.difficulty) === difficulty;
         });
         if (!hasDifficulty) return false;
       }
-      if (query && !unit.members.some((name) => name.toLowerCase().includes(query))) {
+      if (query && !unit.chain.some((name) => name.toLowerCase().includes(query))) {
         return false;
       }
       if (isSet && (status === 'set' || status === 'unset')) {
         const matches =
           status === 'set'
-            ? unit.members.some((name) => isSet(name))
-            : unit.members.some((name) => !isSet(name));
+            ? unit.chain.some((name) => isSet(name))
+            : unit.chain.some((name) => !isSet(name));
         if (!matches) return false;
       }
       return true;
@@ -231,11 +219,11 @@ export function filterCatalog(catalog, filters = {}) {
 }
 
 /** 统计分组内 OC 总数与命中 isSet 的数量（用于组头计数）。 */
-export function countGroupMembers(group, isSet) {
+export function countGroupOcs(group, isSet) {
   let total = 0;
   let selected = 0;
   for (const unit of group.units) {
-    for (const name of unit.members) {
+    for (const name of unit.chain) {
       total += 1;
       if (typeof isSet === 'function' && isSet(name)) selected += 1;
     }

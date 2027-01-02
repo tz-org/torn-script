@@ -7,10 +7,17 @@
 //   - Torn API key 只经调用方传入本模块，不在模块内保存；查询参数固定为 ?key=<encoded>&comment=nov-oc-policy-editor。
 //   - computeSnapshotDiff 只比较命名/结构相关字段：OC 增删、difficulty、spawn、前置、岗位改名/新增/移除/顺序、
 //     顶层 OC 顺序；描述等非结构字段变化不视为快照差异。
+//     岗位顺序按 Torn API 原始数组顺序比较（共享归一化保留原序），仅原始顺序变化也会识别为岗位顺序变化。
 //   - checkCandidateSnapshotReferences 返回候选快照下当前策略的失效引用清单（纯数据，供界面渲染）。
 
 import { checkPolicyReferences, cloneDeep } from './editor.mjs';
-import { LIST_TABLES, TABLE_LABELS, normalizeName, validateSnapshot } from './policy-schema.mjs';
+import {
+  LIST_TABLES,
+  TABLE_LABELS,
+  TABLE_NAMES,
+  normalizeName,
+  validateSnapshot,
+} from './policy-schema.mjs';
 import { isPlainObject } from './util.mjs';
 
 export const TORN_API_URL = 'https://api.torn.com/v2/torn/organizedcrimes';
@@ -50,7 +57,9 @@ export function describeTornApiError(error) {
 
 /**
  * 校验 Torn `/v2/torn/organizedcrimes` 原始响应。
- * 除共享快照结构校验外，额外检查 difficulty / spawn / prerequisite 等字段类型。
+ * 只负责 Torn 响应形态映射（非对象、error 对象、缺/空 organizedcrimes）与中文错误包装，
+ * 字段类型等快照结构校验统一复用共享 validateSnapshot 标准；
+ * 来自共享校验的错误统一加「Torn 返回的数据有误：」来源前缀（响应形态错误不加）。
  *
  * @returns {{ errors: string[], snapshot: object|null }}
  */
@@ -68,88 +77,13 @@ export function validateTornResponse(json) {
     return { errors: ['Torn 返回的 organizedcrimes 为空'], snapshot: null };
   }
 
-  const errors = [];
   const validation = validateSnapshot(json);
-  for (const item of validation.errors) errors.push(item.message);
-
-  json.organizedcrimes.forEach((oc, index) => {
-    if (!isPlainObject(oc)) return;
-    const label =
-      typeof oc.name === 'string' && oc.name.trim() !== '' ? `「${oc.name}」` : `organizedcrimes[${index}]`;
-    if (typeof oc.difficulty !== 'number' || !Number.isFinite(oc.difficulty)) {
-      errors.push(`Torn 返回的 OC ${label} 的 difficulty 字段类型异常（应为有限数字）`);
-    }
-    if (!isPlainObject(oc.spawn)) {
-      errors.push(`Torn 返回的 OC ${label} 的 spawn 字段类型异常（应为对象）`);
-    } else {
-      if (typeof oc.spawn.name !== 'string' || oc.spawn.name === '') {
-        errors.push(`Torn 返回的 OC ${label} 的 spawn.name 字段类型异常（应为非空字符串）`);
-      }
-      if (typeof oc.spawn.level !== 'number' || !Number.isFinite(oc.spawn.level)) {
-        errors.push(`Torn 返回的 OC ${label} 的 spawn.level 字段类型异常（应为有限数字）`);
-      }
-    }
-    if (
-      oc.prerequisite !== undefined &&
-      oc.prerequisite !== null &&
-      typeof oc.prerequisite !== 'string'
-    ) {
-      errors.push(`Torn 返回的 OC ${label} 的 prerequisite 字段类型异常（应为字符串或 null）`);
-    }
-    if (oc.description !== undefined && typeof oc.description !== 'string') {
-      errors.push(`Torn 返回的 OC ${label} 的 description 字段类型异常（应为字符串）`);
-    }
-    if (oc.scope !== undefined) {
-      if (!isPlainObject(oc.scope)) {
-        errors.push(`Torn 返回的 OC ${label} 的 scope 字段类型异常（应为对象）`);
-      } else {
-        for (const key of ['cost', 'return']) {
-          if (
-            oc.scope[key] !== undefined &&
-            (typeof oc.scope[key] !== 'number' || !Number.isFinite(oc.scope[key]))
-          ) {
-            errors.push(`Torn 返回的 OC ${label} 的 scope.${key} 字段类型异常（应为有限数字）`);
-          }
-        }
-      }
-    }
-    if (Array.isArray(oc.slots)) {
-      oc.slots.forEach((slot, slotIndex) => {
-        if (!isPlainObject(slot)) return;
-        const where = `OC ${label} 的 slots[${slotIndex}]`;
-        if (slot.name !== undefined && typeof slot.name !== 'string') {
-          errors.push(`Torn 返回的 ${where} 的 name 字段类型异常（应为字符串）`);
-        }
-        if (
-          isPlainObject(slot.position_info) &&
-          slot.position_info.number !== undefined &&
-          (typeof slot.position_info.number !== 'number' ||
-            !Number.isFinite(slot.position_info.number))
-        ) {
-          errors.push(`Torn 返回的 ${where} 的 position_info.number 字段类型异常（应为有限数字）`);
-        }
-        if (slot.required_item !== undefined && slot.required_item !== null) {
-          if (!isPlainObject(slot.required_item)) {
-            errors.push(`Torn 返回的 ${where} 的 required_item 字段类型异常（应为对象或 null）`);
-          } else {
-            const item = slot.required_item;
-            if (item.id !== undefined && (typeof item.id !== 'number' || !Number.isFinite(item.id))) {
-              errors.push(`Torn 返回的 ${where} 的 required_item.id 字段类型异常（应为有限数字）`);
-            }
-            if (item.name !== undefined && typeof item.name !== 'string') {
-              errors.push(`Torn 返回的 ${where} 的 required_item.name 字段类型异常（应为字符串）`);
-            }
-            if (item.is_used !== undefined && typeof item.is_used !== 'boolean') {
-              errors.push(`Torn 返回的 ${where} 的 required_item.is_used 字段类型异常（应为布尔值）`);
-            }
-          }
-        }
-      });
-    }
-  });
-
-  const unique = Array.from(new Set(errors));
-  if (unique.length > 0) return { errors: unique, snapshot: null };
+  const unique = Array.from(new Set(validation.errors.map((item) => item.message)));
+  if (unique.length > 0) {
+    // 刷新流程中来自共享快照校验的错误统一带来源前缀，便于区分「Torn 数据有问题」与「本地基线有问题」；
+    // 共享校验模块消息、生成器错误语义与页面基线加载错误文案保持不变。
+    return { errors: unique.map((message) => `Torn 返回的数据有误：${message}`), snapshot: null };
+  }
   return { errors: [], snapshot: cloneDeep(json) };
 }
 
@@ -458,7 +392,13 @@ export function snapshotDiffSummary(diff) {
   if (!diff || !diff.hasChanges) return '无变化';
   const parts = [];
   if (diff.counts.added > 0) parts.push(`新增 OC ${diff.counts.added} 个`);
-  if (diff.counts.changed > 0) parts.push(`变更 OC ${diff.counts.changed} 个`);
+  if (diff.counts.changed > 0) {
+    parts.push(
+      diff.counts.reorder > 0
+        ? `变更 OC ${diff.counts.changed} 个（其中岗位顺序变化 ${diff.counts.reorder} 个）`
+        : `变更 OC ${diff.counts.changed} 个`,
+    );
+  }
   if (diff.counts.removed > 0) parts.push(`删除 OC ${diff.counts.removed} 个`);
   if (diff.order && diff.order.changed) parts.push('顶层 OC 顺序变化');
   return parts.join('、');
@@ -472,12 +412,14 @@ export function snapshotDiffSummary(diff) {
 export function checkCandidateSnapshotReferences(policy, snapshot) {
   const references = checkPolicyReferences(policy, snapshot);
   const issues = [];
+  // 用户可见文案用中文表名（CPR 区间），不输出英文键名 CPRRange。
+  const cprLabel = TABLE_LABELS[TABLE_NAMES.CPRRange];
 
   for (const oc of references.cprUnknownOcs) {
     issues.push({
       kind: 'cpr_unknown_oc',
       oc,
-      message: `CPRRange 引用了新快照中不存在的 OC「${oc}」`,
+      message: `${cprLabel} 引用了新快照中不存在的 OC「${oc}」`,
     });
   }
   for (const item of references.cprUnknownSlots) {
@@ -485,7 +427,7 @@ export function checkCandidateSnapshotReferences(policy, snapshot) {
       kind: 'cpr_unknown_slot',
       oc: item.oc,
       label: item.label,
-      message: `CPRRange「${item.oc}」引用了新快照中不存在的岗位「${item.label}」`,
+      message: `${cprLabel}「${item.oc}」引用了新快照中不存在的岗位「${item.label}」`,
     });
   }
   for (const table of LIST_TABLES) {

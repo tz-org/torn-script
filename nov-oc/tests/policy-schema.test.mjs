@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LIST_TABLES,
   POLICY_TABLES,
+  TABLE_LABELS,
   validatePolicy,
   validateSnapshot,
 } from '../policy-editor/policy-schema.mjs';
@@ -13,18 +15,37 @@ function makeSnapshot(ocs) {
   return {
     organizedcrimes: ocs.map((oc) => ({
       name: oc.name,
+      description: 'description' in oc ? oc.description : `${oc.name} description`,
+      difficulty: 'difficulty' in oc ? oc.difficulty : 1,
+      spawn: 'spawn' in oc ? oc.spawn : { level: 1, name: 'λ' },
+      scope: 'scope' in oc ? oc.scope : { cost: 1, return: 2 },
+      prerequisite: 'prerequisite' in oc ? oc.prerequisite : null,
       slots: (oc.slots ?? oc.labels.map((label, index) => ({ id: `P${index + 1}`, label }))).map(
         (slot) => ({
-          name: slot.label,
-          position_info: { id: slot.id, label: slot.label, number: 1 },
-          required_item: null,
+          name: 'slotName' in slot ? slot.slotName : slot.label,
+          position_info: {
+            id: slot.id,
+            label: slot.label,
+            number: 'number' in slot ? slot.number : 1,
+          },
+          required_item: 'requiredItem' in slot ? slot.requiredItem : null,
         }),
       ),
     })),
   };
 }
 
-test('validateSnapshot：合法快照通过并提取归一化结构，岗位按 position id 排序', () => {
+test('共享常量：策略表顺序、名单表名与表中文名单一声明', () => {
+  assert.deepEqual(POLICY_TABLES, ['OC_NOT_DO', 'CPRRange', 'RESTRICTION_OC_LIST']);
+  assert.deepEqual(LIST_TABLES, ['OC_NOT_DO', 'RESTRICTION_OC_LIST']);
+  assert.deepEqual(TABLE_LABELS, {
+    OC_NOT_DO: '不参与名单',
+    CPRRange: 'CPR 区间',
+    RESTRICTION_OC_LIST: '限制名单',
+  });
+});
+
+test('validateSnapshot：合法快照通过并保留 API 原始岗位顺序与槽位编号', () => {
   const snapshot = makeSnapshot([
     {
       name: 'Order Test',
@@ -40,10 +61,43 @@ test('validateSnapshot：合法快照通过并提取归一化结构，岗位按 
   assert.equal(result.ocs.length, 1);
   assert.equal(result.ocs[0].name, 'Order Test');
   assert.equal(result.ocs[0].norm, 'ordertest');
+  // 保留 API 原始岗位数组顺序（P2 在 P1 前），同时保留槽位编号 slotNumber 供生成器显式排序
   assert.deepEqual(result.ocs[0].slots, [
-    { id: 'P1', label: 'Looter #1', normLabel: 'looter1' },
-    { id: 'P2', label: 'Muscle #2', normLabel: 'muscle2' },
+    { id: 'P2', slotNumber: 2, label: 'Muscle #2', normLabel: 'muscle2' },
+    { id: 'P1', slotNumber: 1, label: 'Looter #1', normLabel: 'looter1' },
   ]);
+});
+
+test('validateSnapshot：乱序 OC 与非连续槽位编号不因校验排序丢失 API 原序', () => {
+  const snapshot = makeSnapshot([
+    {
+      name: 'Zulu Crime',
+      slots: [
+        { id: 'P10', label: 'Watcher' },
+        { id: 'P3', label: 'Looter #1' },
+        { id: 'P7', label: 'Muscle #2' },
+      ],
+    },
+    { name: 'Alpha Crime', slots: [{ id: 'P5', label: 'Driver' }] },
+  ]);
+  const result = validateSnapshot(snapshot);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(
+    result.ocs.map((oc) => oc.name),
+    ['Zulu Crime', 'Alpha Crime'],
+  );
+  assert.deepEqual(
+    result.ocs[0].slots.map((slot) => [slot.id, slot.slotNumber, slot.label]),
+    [
+      ['P10', 10, 'Watcher'],
+      ['P3', 3, 'Looter #1'],
+      ['P7', 7, 'Muscle #2'],
+    ],
+  );
+  assert.deepEqual(
+    result.ocs[1].slots.map((slot) => [slot.id, slot.slotNumber, slot.label]),
+    [['P5', 5, 'Driver']],
+  );
 });
 
 test('validateSnapshot：顶层/缺失/空数组/OC 不是对象或名称非法', () => {
@@ -196,6 +250,176 @@ test('validateSnapshot：position_info.label 缺失/空白/归一化重复失败
   assert.equal(normalized.errors.length, 1);
   assert.equal(normalized.errors[0].code, 'snapshot.slot_label_duplicate');
   assert.equal(normalized.errors[0].path, 'snapshot.organizedcrimes[0].slots[1].position_info.label');
+});
+
+test('validateSnapshot：关键字段类型异常逐项报错（difficulty/spawn/prerequisite/scope/岗位字段）', () => {
+  const cases = [
+    {
+      name: 'difficulty 非有限数字',
+      mutate: (oc) => {
+        oc.difficulty = '2';
+      },
+      code: 'snapshot.oc_difficulty_invalid',
+      path: 'snapshot.organizedcrimes[0].difficulty',
+      pattern: /difficulty 字段类型异常/,
+    },
+    {
+      name: 'difficulty 缺失',
+      mutate: (oc) => {
+        delete oc.difficulty;
+      },
+      code: 'snapshot.oc_difficulty_invalid',
+      path: 'snapshot.organizedcrimes[0].difficulty',
+      pattern: /difficulty 字段类型异常/,
+    },
+    {
+      name: 'spawn 非对象',
+      mutate: (oc) => {
+        oc.spawn = [];
+      },
+      code: 'snapshot.oc_spawn_invalid',
+      path: 'snapshot.organizedcrimes[0].spawn',
+      pattern: /spawn 字段类型异常/,
+    },
+    {
+      name: 'spawn.name 非非空字符串',
+      mutate: (oc) => {
+        oc.spawn.name = '';
+      },
+      code: 'snapshot.oc_spawn_name_invalid',
+      path: 'snapshot.organizedcrimes[0].spawn.name',
+      pattern: /spawn\.name 字段类型异常/,
+    },
+    {
+      name: 'spawn.level 非有限数字',
+      mutate: (oc) => {
+        oc.spawn.level = '1';
+      },
+      code: 'snapshot.oc_spawn_level_invalid',
+      path: 'snapshot.organizedcrimes[0].spawn.level',
+      pattern: /spawn\.level 字段类型异常/,
+    },
+    {
+      name: 'prerequisite 非字符串或 null',
+      mutate: (oc) => {
+        oc.prerequisite = 7;
+      },
+      code: 'snapshot.oc_prerequisite_invalid',
+      path: 'snapshot.organizedcrimes[0].prerequisite',
+      pattern: /prerequisite 字段类型异常/,
+    },
+    {
+      name: 'description 非字符串',
+      mutate: (oc) => {
+        oc.description = 123;
+      },
+      code: 'snapshot.oc_description_invalid',
+      path: 'snapshot.organizedcrimes[0].description',
+      pattern: /description 字段类型异常/,
+    },
+    {
+      name: 'scope 非对象',
+      mutate: (oc) => {
+        oc.scope = [];
+      },
+      code: 'snapshot.oc_scope_invalid',
+      path: 'snapshot.organizedcrimes[0].scope',
+      pattern: /scope 字段类型异常/,
+    },
+    {
+      name: 'scope.cost 非有限数字',
+      mutate: (oc) => {
+        oc.scope.cost = '1';
+      },
+      code: 'snapshot.oc_scope_cost_invalid',
+      path: 'snapshot.organizedcrimes[0].scope.cost',
+      pattern: /scope\.cost 字段类型异常/,
+    },
+    {
+      name: 'scope.return 非有限数字',
+      mutate: (oc) => {
+        oc.scope.return = null;
+      },
+      code: 'snapshot.oc_scope_return_invalid',
+      path: 'snapshot.organizedcrimes[0].scope.return',
+      pattern: /scope\.return 字段类型异常/,
+    },
+    {
+      name: 'slot.name 非字符串',
+      mutate: (oc) => {
+        oc.slots[0].name = 42;
+      },
+      code: 'snapshot.slot_name_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].name',
+      pattern: /slots\[0\].*name 字段类型异常/,
+    },
+    {
+      name: 'position_info.number 非有限数字',
+      mutate: (oc) => {
+        oc.slots[0].position_info.number = '1';
+      },
+      code: 'snapshot.slot_number_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].position_info.number',
+      pattern: /position_info\.number 字段类型异常/,
+    },
+    {
+      name: 'required_item 非对象或 null',
+      mutate: (oc) => {
+        oc.slots[0].required_item = 'Lockpicks';
+      },
+      code: 'snapshot.slot_required_item_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item',
+      pattern: /required_item 字段类型异常/,
+    },
+    {
+      name: 'required_item.id 非有限数字',
+      mutate: (oc) => {
+        oc.slots[0].required_item = { id: '1203', name: 'Lockpicks', is_used: false };
+      },
+      code: 'snapshot.slot_required_item_id_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item.id',
+      pattern: /required_item\.id 字段类型异常/,
+    },
+    {
+      name: 'required_item.name 非字符串',
+      mutate: (oc) => {
+        oc.slots[0].required_item = { id: 1203, name: 7, is_used: false };
+      },
+      code: 'snapshot.slot_required_item_name_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item.name',
+      pattern: /required_item\.name 字段类型异常/,
+    },
+    {
+      name: 'required_item.is_used 非布尔值',
+      mutate: (oc) => {
+        oc.slots[0].required_item = { id: 1203, name: 'Lockpicks', is_used: 'false' };
+      },
+      code: 'snapshot.slot_required_item_is_used_invalid',
+      path: 'snapshot.organizedcrimes[0].slots[0].required_item.is_used',
+      pattern: /required_item\.is_used 字段类型异常/,
+    },
+  ];
+  for (const item of cases) {
+    const snapshot = makeSnapshot([{ name: 'Field Crime', labels: ['Muscle'] }]);
+    item.mutate(snapshot.organizedcrimes[0]);
+    const result = validateSnapshot(snapshot);
+    const matched = result.errors.find((error) => error.code === item.code);
+    assert.ok(matched, `${item.name} 应产生 ${item.code}（实际：${result.errors.map((e) => e.code).join(', ')}）`);
+    assert.equal(matched.path, item.path);
+    assert.match(matched.message, item.pattern);
+    assert.equal(typeof matched.message, 'string');
+  }
+
+  // 可选字段缺失仍视为合法；prerequisite 空串与 null 均合法
+  const minimal = makeSnapshot([
+    { name: 'Minimal Crime', labels: ['Muscle'], prerequisite: '' },
+  ]);
+  delete minimal.organizedcrimes[0].description;
+  delete minimal.organizedcrimes[0].scope;
+  delete minimal.organizedcrimes[0].slots[0].required_item;
+  delete minimal.organizedcrimes[0].slots[0].name;
+  delete minimal.organizedcrimes[0].slots[0].position_info.number;
+  assert.deepEqual(validateSnapshot(minimal).errors, []);
 });
 
 // ---------------------------------------------------------------------------
@@ -475,6 +699,124 @@ test('validatePolicy：官方快照结构非法时只返回快照错误，不级
   assert.ok(result.errors.length > 0);
   assert.ok(result.errors.every((error) => error.code.startsWith('snapshot.')));
   assert.ok(!result.errors.some((error) => error.code.startsWith('policy.cpr_unknown')));
+});
+
+test('validatePolicy：按结构错误与失效引用分类，每条问题带位置与当前值', () => {
+  const policy = {
+    OC_NOT_DO: ['Manifest Cruelty', 'Manifest Cruelty', 3],
+    CPRRange: {
+      'No Such Crime': {},
+      'Break the Bank': {
+        Ghost: { greenRange: [0, 100], yellowRange: [0, 0] },
+        Robber: { greenRange: [67, 150], yellowRange: [65, 67] },
+      },
+    },
+    RESTRICTION_OC_LIST: ['Break the Bank', 'Break the Bank'],
+  };
+  const result = validateAgainstPolicySnapshot(policy);
+
+  // 既有 errors 仍是按原顺序合并的全部问题
+  assert.deepEqual(
+    result.errors.map((item) => item.code),
+    [
+      'policy.duplicate_oc',
+      'policy.list_item_not_string',
+      'policy.duplicate_oc',
+      'policy.cpr_unknown_oc',
+      'policy.cpr_unknown_slot',
+      'policy.cpr_range_out_of_bounds',
+    ],
+  );
+  assert.deepEqual(
+    result.referenceErrors.map((item) => item.code),
+    ['policy.cpr_unknown_oc', 'policy.cpr_unknown_slot'],
+  );
+  assert.deepEqual(
+    result.structuralErrors.map((item) => item.code),
+    [
+      'policy.duplicate_oc',
+      'policy.list_item_not_string',
+      'policy.duplicate_oc',
+      'policy.cpr_range_out_of_bounds',
+    ],
+  );
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.policy, null);
+
+  for (const item of [...result.structuralErrors, ...result.referenceErrors]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(item, 'value'), true, item.code);
+  }
+
+  const unknownOc = result.referenceErrors[0];
+  assert.equal(unknownOc.path, 'policy.CPRRange["No Such Crime"]');
+  assert.deepEqual(unknownOc.value, {});
+  assert.match(unknownOc.message, /引用未知 OC 名 "No Such Crime"/);
+
+  const itemNotString = result.structuralErrors.find(
+    (item) => item.code === 'policy.list_item_not_string',
+  );
+  assert.equal(itemNotString.path, 'policy.OC_NOT_DO[2]');
+  assert.equal(itemNotString.value, 3);
+
+  const duplicate = result.structuralErrors[2];
+  assert.equal(duplicate.code, 'policy.duplicate_oc');
+  assert.equal(duplicate.path, 'policy.RESTRICTION_OC_LIST[1]');
+  assert.equal(duplicate.value, 'Break the Bank');
+
+  const unknownSlot = result.referenceErrors.find((item) => item.code === 'policy.cpr_unknown_slot');
+  assert.equal(unknownSlot.path, 'policy.CPRRange["Break the Bank"]["Ghost"]');
+  assert.deepEqual(unknownSlot.value, { greenRange: [0, 100], yellowRange: [0, 0] });
+
+  const outOfBounds = result.structuralErrors.find(
+    (item) => item.code === 'policy.cpr_range_out_of_bounds',
+  );
+  assert.equal(outOfBounds.path, 'policy.CPRRange["Break the Bank"]["Robber"].greenRange');
+  assert.deepEqual(outOfBounds.value, [67, 150]);
+  assert.match(outOfBounds.message, /数值 150 不在 \[0, 100\] 内/);
+
+  // 顶层非对象/顶层表形状错误归结构类并带当前值
+  const notObject = validateAgainstPolicySnapshot('policy');
+  assert.equal(notObject.structuralErrors[0].code, 'policy.not_object');
+  assert.equal(notObject.structuralErrors[0].value, 'policy');
+  assert.deepEqual(notObject.referenceErrors, []);
+
+  const tablesInvalid = validateAgainstPolicySnapshot({ OC_NOT_DO: [], CPRRange: {} });
+  assert.equal(tablesInvalid.structuralErrors[0].code, 'policy.tables_invalid');
+  assert.deepEqual(tablesInvalid.structuralErrors[0].value, ['OC_NOT_DO', 'CPRRange']);
+  assert.deepEqual(tablesInvalid.referenceErrors, []);
+});
+
+test('validatePolicy：语义警告与失效引用/结构错误分类互不干扰', () => {
+  const policy = {
+    OC_NOT_DO: ['No Such Crime'],
+    CPRRange: {
+      'Break the Bank': {
+        Robber: { greenRange: [80, 20], yellowRange: [0, 0] },
+      },
+    },
+    RESTRICTION_OC_LIST: [],
+  };
+  const result = validateAgainstPolicySnapshot(policy);
+  assert.deepEqual(result.structuralErrors, []);
+  assert.deepEqual(
+    result.referenceErrors.map((item) => item.code),
+    ['policy.unknown_oc'],
+  );
+  assert.deepEqual(
+    result.warnings.map((item) => item.code),
+    ['policy.green_range_inverted'],
+  );
+  assert.equal(result.policy, null);
+
+  // 快照结构非法时只归入结构类，不产生失效引用误报
+  const badSnapshot = {
+    organizedcrimes: [
+      { name: 'Break the Bank', slots: [{ position_info: { id: 'P1', label: '' } }] },
+    ],
+  };
+  const snapshotResult = validatePolicy({ OC_NOT_DO: [], CPRRange: {}, RESTRICTION_OC_LIST: [] }, badSnapshot);
+  assert.ok(snapshotResult.structuralErrors.length > 0);
+  assert.deepEqual(snapshotResult.referenceErrors, []);
 });
 
 test('validatePolicy：一次收集多处错误，且首错与生成器既有顺序一致', () => {

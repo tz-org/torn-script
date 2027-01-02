@@ -5,7 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASELINE_URLS, loadBaseline, loadWeights } from '../policy-editor/baseline.mjs';
-import { extractWeights, formatWeight, getWeight } from '../policy-editor/weights.mjs';
+import {
+  extractWeights,
+  formatWeight,
+  formatWeightLabel,
+  getWeight,
+  weightBadgeHtml,
+} from '../policy-editor/weights.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(TEST_DIR, '..');
@@ -89,6 +95,22 @@ test('weights：从 data.json 读取 INFLUENCE，取整展示，缺失返回 —
   assert.equal(formatWeight(-0.2), '0');
   assert.equal(formatWeight(null), '—');
   assert.equal(formatWeight(undefined), '—');
+
+  // 缺失与有值统一走同一格式化体系：文案同源，徽标标记只由 weightBadgeHtml 决定。
+  assert.equal(formatWeightLabel(12.6), '权重 13');
+  assert.equal(formatWeightLabel(null), '权重 —');
+  assert.equal(
+    weightBadgeHtml(12.6),
+    '<span class="slot-weight">权重<b>13</b></span>',
+  );
+  assert.equal(
+    weightBadgeHtml(null),
+    '<span class="slot-weight">权重 —</span>',
+  );
+  assert.equal(
+    weightBadgeHtml(undefined),
+    '<span class="slot-weight">权重 —</span>',
+  );
 });
 
 test('真实 data.json：权重可用，占位 0 如实显示 0，缺失显示 —', () => {
@@ -230,6 +252,107 @@ test('baseline：人工策略引用未知 OC 时保留为校验问题（供孤�
   const result = await loadBaseline({ fetchImpl, urls: URLS });
   assert.equal(result.ok, true);
   assert.equal(result.policyValidation.policy, null);
-  assert.ok(result.policyValidation.errors.some((item) => item.code === 'policy.cpr_unknown_oc'));
+  assert.deepEqual(result.policyValidation.structuralErrors, []);
+  assert.equal(result.policyValidation.referenceErrors.length, 1);
+  assert.equal(result.policyValidation.referenceErrors[0].code, 'policy.cpr_unknown_oc');
+  assert.equal(result.policyValidation.referenceErrors[0].path, 'policy.CPRRange["Ghost OC"]');
+  assert.deepEqual(result.policyValidation.referenceErrors[0].value, {
+    Muscle: { greenRange: [50, 100], yellowRange: [0, 0] },
+  });
+  assert.ok(
+    result.policyValidation.errors.some((item) => item.code === 'policy.cpr_unknown_oc'),
+  );
   assert.deepEqual(result.policy.CPRRange['Ghost OC'], orphanPolicy.CPRRange['Ghost OC']);
+});
+
+test('baseline：人工策略结构错误 → ok:false，带位置与当前值的结构化错误明细', async () => {
+  const brokenPolicy = {
+    OC_NOT_DO: 'Manifest Cruelty',
+    CPRRange: {
+      Alpha: {
+        Muscle: { greenRange: [67, 150], yellowRange: [0, 0] },
+      },
+      'Ghost OC': { Muscle: { greenRange: [65, 100], yellowRange: [0, 0] } },
+    },
+    RESTRICTION_OC_LIST: ['Alpha', 'Alpha', 7],
+  };
+  const { fetchImpl } = makeFetch({
+    [URLS.policy]: jsonResponse(brokenPolicy),
+    [URLS.snapshot]: jsonResponse(SNAPSHOT),
+    [URLS.weights]: jsonResponse(DATA_JSON),
+  });
+  const result = await loadBaseline({ fetchImpl, urls: URLS });
+  assert.equal(result.ok, false);
+  assert.equal(result.errorKind, 'policy-structure');
+  assert.equal(result.policy, null);
+  assert.equal(result.snapshot, null);
+  assert.equal(result.weights, null);
+  assert.deepEqual(
+    result.policyValidation.structuralErrors.map((item) => item.code).sort(),
+    [
+      'policy.cpr_range_out_of_bounds',
+      'policy.duplicate_oc',
+      'policy.list_item_not_string',
+      'policy.list_not_array',
+    ],
+  );
+  assert.deepEqual(
+    result.policyValidation.referenceErrors.map((item) => item.code),
+    ['policy.cpr_unknown_oc'],
+  );
+  // 阻断明细保留结构化问题（位置 path 与当前值 value）
+  assert.equal(result.issues.length, 5);
+  assert.equal(result.issues.length, result.policyValidation.errors.length);
+  for (const item of result.issues) {
+    assert.equal(typeof item.path, 'string');
+    assert.equal(typeof item.message, 'string');
+    assert.equal(Object.prototype.hasOwnProperty.call(item, 'value'), true, item.code);
+  }
+  const outOfBounds = result.issues.find(
+    (item) => item.code === 'policy.cpr_range_out_of_bounds',
+  );
+  assert.equal(outOfBounds.path, 'policy.CPRRange["Alpha"]["Muscle"].greenRange');
+  assert.deepEqual(outOfBounds.value, [67, 150]);
+  assert.ok(
+    result.errors.some(
+      (line) =>
+        line.includes('policy.CPRRange["Alpha"]["Muscle"].greenRange') &&
+        line.includes('当前值') &&
+        line.includes('[67,150]'),
+    ),
+  );
+  assert.ok(
+    result.errors.some(
+      (line) => line.includes('policy.OC_NOT_DO') && line.includes('"Manifest Cruelty"'),
+    ),
+  );
+});
+
+test('baseline：人工策略仅有语义警告 → ok:true，归入 warnings 且不阻断', async () => {
+  const warnedPolicy = {
+    OC_NOT_DO: [],
+    CPRRange: {
+      Alpha: {
+        Muscle: { greenRange: [80, 20], yellowRange: [0, 0] },
+      },
+    },
+    RESTRICTION_OC_LIST: [],
+  };
+  const { fetchImpl } = makeFetch({
+    [URLS.policy]: jsonResponse(warnedPolicy),
+    [URLS.snapshot]: jsonResponse(SNAPSHOT),
+    [URLS.weights]: jsonResponse(DATA_JSON),
+  });
+  const result = await loadBaseline({ fetchImpl, urls: URLS });
+  assert.equal(result.ok, true);
+  assert.equal(result.errorKind, undefined);
+  assert.deepEqual(result.policyValidation.structuralErrors, []);
+  assert.deepEqual(result.policyValidation.referenceErrors, []);
+  assert.deepEqual(result.policyValidation.errors, []);
+  assert.deepEqual(
+    result.policyValidation.warnings.map((item) => item.code),
+    ['policy.green_range_inverted'],
+  );
+  assert.notEqual(result.policyValidation.policy, null);
+  assert.deepEqual(result.policy, warnedPolicy);
 });

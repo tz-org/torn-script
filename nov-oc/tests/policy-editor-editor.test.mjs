@@ -29,6 +29,7 @@ import {
   toggleListMembership,
   validateEditor,
 } from '../policy-editor/editor.mjs';
+import { formatSlotOption, formatWeightLabel } from '../policy-editor/weights.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(TEST_DIR, '..');
@@ -284,6 +285,64 @@ test('共享校验：语义警告（min>max、黄区上限高于绿区上限）�
   );
 });
 
+test('validateEditor：结构错误、失效引用与语义警告三类区分，失效引用修正后解除阻断', () => {
+  // 仅失效引用：可进入编辑，全部原因归引用类，修正后阻断解除
+  const orphanState = createEditorState(
+    {
+      OC_NOT_DO: ['Ghost List'],
+      CPRRange: {
+        Alpha: { 'Ghost Slot': { greenRange: [65, 100], yellowRange: [0, 0] } },
+      },
+      RESTRICTION_OC_LIST: ['Ghost Restrict'],
+    },
+    SNAPSHOT,
+  );
+  const orphanValidation = validateEditor(orphanState);
+  assert.equal(orphanValidation.blocking, true);
+  assert.deepEqual(orphanValidation.structuralErrors, []);
+  assert.deepEqual(
+    orphanValidation.referenceErrors.map((item) => item.code).sort(),
+    ['policy.cpr_unknown_slot', 'policy.unknown_oc', 'policy.unknown_oc'],
+  );
+  assert.equal(orphanValidation.blockingReasons.length, 3);
+  assert.ok(
+    orphanValidation.referenceErrors.some(
+      (item) => item.path === 'policy.CPRRange["Alpha"]["Ghost Slot"]',
+    ),
+  );
+
+  let fixed = toggleListMembership(orphanState, 'OC_NOT_DO', 'Ghost List');
+  fixed = toggleListMembership(fixed, 'RESTRICTION_OC_LIST', 'Ghost Restrict');
+  fixed = removeSlotRange(fixed, 'Alpha', 'Ghost Slot');
+  const fixedValidation = validateEditor(fixed);
+  assert.equal(fixedValidation.blocking, false);
+  assert.deepEqual(fixedValidation.structuralErrors, []);
+  assert.deepEqual(fixedValidation.referenceErrors, []);
+  assert.deepEqual(fixedValidation.blockingReasons, []);
+
+  // 结构性错误：归结构类并带位置与当前值，阻断导出
+  const structural = validateEditor(setRangeValue(newState(), 'Alpha', 'Muscle', 'g0', 'abc'));
+  assert.equal(structural.blocking, true);
+  assert.deepEqual(structural.referenceErrors, []);
+  assert.equal(structural.structuralErrors.length, 1);
+  assert.equal(structural.structuralErrors[0].code, 'policy.cpr_range_not_number');
+  assert.equal(
+    structural.structuralErrors[0].path,
+    'policy.CPRRange["Alpha"]["Muscle"].greenRange',
+  );
+  assert.deepEqual(structural.structuralErrors[0].value, ['abc', 100]);
+
+  // 语义警告：两类错误均为空，不阻断
+  const warned = validateEditor(setRangeValue(newState(), 'Alpha', 'Muscle', 'g1', '50'));
+  assert.equal(warned.blocking, false);
+  assert.deepEqual(warned.structuralErrors, []);
+  assert.deepEqual(warned.referenceErrors, []);
+  assert.deepEqual(
+    warned.warnings.map((item) => item.code),
+    ['policy.green_range_inverted'],
+  );
+});
+
 test('校验问题定位：岗位级与 OC 级问题可按路径取出', () => {
   const orphan = createEditorState(
     {
@@ -358,7 +417,7 @@ test('名单切换：只能从当前快照标准 OC 名切换；新增项按官�
   added = toggleListMembership(added, 'OC_NOT_DO', 'Beta');
   assert.deepEqual(added.policy.OC_NOT_DO, ['Alpha', 'Beta', 'Gamma']);
 
-  // 移除成员
+  // 移除名单项
   const removed = toggleListMembership(added, 'OC_NOT_DO', 'Beta');
   assert.deepEqual(removed.policy.OC_NOT_DO, ['Alpha', 'Gamma']);
 
@@ -590,6 +649,33 @@ test('resetAll：恢复 main 基线策略与快照，清空刷新标记与已导
   assert.equal(Object.prototype.hasOwnProperty.call(state.policy.CPRRange, 'Delta'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(edited.policy.CPRRange, 'Beta'), true);
   assert.equal(Object.prototype.hasOwnProperty.call(reset.policy.CPRRange, 'Beta'), false);
+});
+
+test('权重展示文案：缺失统一「权重 —」，有值四舍五入取整；下拉为「岗位名 · 权重 …」', () => {
+  assert.equal(formatWeightLabel(12.6), '权重 13');
+  assert.equal(formatWeightLabel(12.4), '权重 12');
+  assert.equal(formatWeightLabel(0), '权重 0');
+  assert.equal(formatWeightLabel(-0.2), '权重 0');
+  assert.equal(formatWeightLabel(null), '权重 —');
+  assert.equal(formatWeightLabel(undefined), '权重 —');
+  assert.equal(formatWeightLabel(NaN), '权重 —');
+
+  assert.equal(formatSlotOption('Hacker', 12.6), 'Hacker · 权重 13');
+  assert.equal(formatSlotOption('Hacker', 0), 'Hacker · 权重 0');
+  assert.equal(formatSlotOption('Hacker', null), 'Hacker · 权重 —');
+  assert.equal(formatSlotOption('Hacker', undefined), 'Hacker · 权重 —');
+});
+
+test('编辑器界面：权重仅显示取整值或「权重 —」，全站不出现原始权重悬停文案', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'policy-editor/app.mjs'), 'utf8');
+  assert.equal(app.includes('原始权重'), false);
+  assert.equal(app.includes('无权重数据'), false);
+  assert.equal(app.includes('悬停可见原始值'), false);
+  // 已设置岗位行与导出弹窗共用的权重徽标不带悬停 title
+  const badgeStart = app.indexOf('function weightBadge');
+  const badgeEnd = app.indexOf('function slotTagHtml');
+  assert.ok(badgeStart >= 0 && badgeEnd > badgeStart);
+  assert.equal(/title=/.test(app.slice(badgeStart, badgeEnd)), false);
 });
 
 test('真实仓库数据：policy.json 与官方快照通过共享校验且无失效引用', () => {
