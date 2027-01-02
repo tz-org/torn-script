@@ -40,7 +40,7 @@ jobs:
       - name: Stage under nov-oc/ sub-path
         run: |
           mkdir -p stage/nov-oc
-          cp -r nov-oc/policy-editor stage/nov-oc/
+          cp -r nov-oc/policy-editor/. stage/nov-oc/
 
       - name: Upload static files
         uses: actions/upload-pages-artifact@v3
