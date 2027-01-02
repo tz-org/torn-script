@@ -47,7 +47,7 @@ import {
   snapshotDiffSummary,
 } from './refresh.mjs';
 import { formatSlotOption, formatWeight, formatWeightLabel, getWeight } from './weights.mjs';
-import { errorMessage, isPlainObject } from './util.mjs';
+import { errorMessage, formatIssueValue, isPlainObject } from './util.mjs';
 
 const CPR_LABEL = TABLE_LABELS[TABLE_NAMES.CPRRange];
 

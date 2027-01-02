@@ -311,7 +311,7 @@ test('validateTornResponse：字段类型异常逐项报可读中文错误', () 
   assert.deepEqual(validateTornResponse(makeSnapshot([makeOc('A', { prerequisite: '' })])).errors, []);
 });
 
-test('validateTornResponse：字段类型异常复用共享快照校验标准（同一条 issue 文案）', () => {
+test('validateTornResponse：字段类型异常复用共享快照校验标准（同一条 issue 文案加来源前缀）', () => {
   const raw = makeSnapshot([makeOc('Alpha')]);
   raw.organizedcrimes[0].difficulty = '2';
   raw.organizedcrimes[0].spawn = { level: '1', name: '' };
@@ -322,10 +322,27 @@ test('validateTornResponse：字段类型异常复用共享快照校验标准（
   assert.ok(shared.errors.length >= 5);
   const result = validateTornResponse(raw);
   assert.equal(result.snapshot, null);
+  // 刷新流程中来自共享校验的错误统一带来源前缀；共享校验模块消息本身不变。
   assert.deepEqual(
     result.errors,
-    Array.from(new Set(shared.errors.map((item) => item.message))),
+    Array.from(new Set(shared.errors.map((item) => `Torn 返回的数据有误：${item.message}`))),
   );
+  for (const message of result.errors) {
+    assert.match(message, /^Torn 返回的数据有误：官方快照结构非法：/);
+  }
+});
+
+test('validateTornResponse：响应形态错误不带共享校验来源前缀', () => {
+  for (const bad of [null, [], {}, { organizedcrimes: [] }]) {
+    const result = validateTornResponse(bad);
+    assert.equal(result.snapshot, null);
+    assert.ok(result.errors.length > 0);
+    for (const message of result.errors) {
+      assert.equal(message.startsWith('Torn 返回的数据有误：'), false, `形态错误不应带前缀：${message}`);
+    }
+  }
+  const tornError = validateTornResponse({ error: { code: 2, error: 'Incorrect key' } });
+  assert.equal(tornError.errors[0].startsWith('Torn 返回的数据有误：'), false);
 });
 
 test('requestTornSnapshot：空 key 不发请求并提示重填', async () => {
@@ -418,6 +435,7 @@ test('requestTornSnapshot：非 2xx、非 JSON、非对象响应与结构非法�
   });
   assert.equal(duplicate.ok, false);
   assert.equal(duplicate.code, 'invalid_snapshot');
+  assert.match(duplicate.error, /^Torn 返回的数据有误：/);
   assert.match(duplicate.error, /重复/);
 });
 
@@ -734,13 +752,18 @@ test('checkCandidateSnapshotReferences：列出候选快照下失效的 OC、岗
   assert.equal(result.hasIssues, true);
   assert.equal(result.issues.length, 4);
   assert.ok(
-    result.messages.some((message) => message.includes('CPRRange') && message.includes('Removed OC')),
+    result.messages.some(
+      (message) => message.includes('CPR 区间') && message.includes('Removed OC'),
+    ),
   );
   assert.ok(
     result.messages.some(
-      (message) => message.includes('CPRRange') && message.includes('Alpha') && message.includes('Driver'),
+      (message) =>
+        message.includes('CPR 区间') && message.includes('Alpha') && message.includes('Driver'),
     ),
   );
+  // 用户可见失效引用文案不出现英文键名 CPRRange
+  assert.ok(result.messages.every((message) => !message.includes('CPRRange')));
   assert.ok(
     result.messages.some((message) => message.includes('不参与名单') && message.includes('GoneList')),
   );

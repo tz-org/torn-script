@@ -58,7 +58,8 @@ export function describeTornApiError(error) {
 /**
  * 校验 Torn `/v2/torn/organizedcrimes` 原始响应。
  * 只负责 Torn 响应形态映射（非对象、error 对象、缺/空 organizedcrimes）与中文错误包装，
- * 字段类型等快照结构校验统一复用共享 validateSnapshot 标准。
+ * 字段类型等快照结构校验统一复用共享 validateSnapshot 标准；
+ * 来自共享校验的错误统一加「Torn 返回的数据有误：」来源前缀（响应形态错误不加）。
  *
  * @returns {{ errors: string[], snapshot: object|null }}
  */
@@ -78,7 +79,11 @@ export function validateTornResponse(json) {
 
   const validation = validateSnapshot(json);
   const unique = Array.from(new Set(validation.errors.map((item) => item.message)));
-  if (unique.length > 0) return { errors: unique, snapshot: null };
+  if (unique.length > 0) {
+    // 刷新流程中来自共享快照校验的错误统一带来源前缀，便于区分「Torn 数据有问题」与「本地基线有问题」；
+    // 共享校验模块消息、生成器错误语义与页面基线加载错误文案保持不变。
+    return { errors: unique.map((message) => `Torn 返回的数据有误：${message}`), snapshot: null };
+  }
   return { errors: [], snapshot: cloneDeep(json) };
 }
 
@@ -407,12 +412,14 @@ export function snapshotDiffSummary(diff) {
 export function checkCandidateSnapshotReferences(policy, snapshot) {
   const references = checkPolicyReferences(policy, snapshot);
   const issues = [];
+  // 用户可见文案用中文表名（CPR 区间），不输出英文键名 CPRRange。
+  const cprLabel = TABLE_LABELS[TABLE_NAMES.CPRRange];
 
   for (const oc of references.cprUnknownOcs) {
     issues.push({
       kind: 'cpr_unknown_oc',
       oc,
-      message: `${TABLE_NAMES.CPRRange} 引用了新快照中不存在的 OC「${oc}」`,
+      message: `${cprLabel} 引用了新快照中不存在的 OC「${oc}」`,
     });
   }
   for (const item of references.cprUnknownSlots) {
@@ -420,7 +427,7 @@ export function checkCandidateSnapshotReferences(policy, snapshot) {
       kind: 'cpr_unknown_slot',
       oc: item.oc,
       label: item.label,
-      message: `${TABLE_NAMES.CPRRange}「${item.oc}」引用了新快照中不存在的岗位「${item.label}」`,
+      message: `${cprLabel}「${item.oc}」引用了新快照中不存在的岗位「${item.label}」`,
     });
   }
   for (const table of LIST_TABLES) {
