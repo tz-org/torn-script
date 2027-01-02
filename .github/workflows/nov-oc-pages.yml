@@ -2,7 +2,9 @@ name: nov-oc pages
 
 # 策略编辑器静态页面部署：仅当 main 上的编辑器目录或本工作流变化时，或手动触发。
 # 仓库 Pages Source 已设为 GitHub Actions，站点为 https://tz-org.github.io/torn-script/ 。
-# 页面资源全部使用相对路径、零构建、零运行时依赖、无外部 CDN/字体、无任何 GitHub 凭证。
+# 页面发布到站点的 nov-oc/ 子路径（https://tz-org.github.io/torn-script/nov-oc/），
+# 为其他网页功能预留根路径空间；页面资源全部使用相对路径、零构建、零运行时依赖、
+# 无外部 CDN/字体、无任何 GitHub 凭证。
 
 on:
   push:
@@ -35,10 +37,15 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload policy-editor static files
+      - name: Stage under nov-oc/ sub-path
+        run: |
+          mkdir -p stage/nov-oc
+          cp -r nov-oc/policy-editor stage/nov-oc/
+
+      - name: Upload static files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: nov-oc/policy-editor
+          path: stage
 
       - name: Deploy to GitHub Pages
         id: deployment
