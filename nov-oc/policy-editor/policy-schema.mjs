@@ -48,10 +48,13 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function issue(code, path, message, value) {
-  const item = { code, path, message };
-  if (arguments.length >= 4) item.value = value;
-  return item;
+function issue(code, path, message) {
+  return { code, path, message };
+}
+
+/** 与 issue 相同，但显式携带出错位置上的当前值（value），供界面展示。 */
+function issueWithValue(code, path, message, value) {
+  return { code, path, message, value };
 }
 
 const REFERENCE_ERROR_CODES = new Set([
@@ -69,8 +72,12 @@ function classifyErrors(errors) {
   return { structuralErrors, referenceErrors };
 }
 
-function slotNumber(id) {
-  return Number(id.slice(1));
+/**
+ * position_info.id（P1…Pn）→ 数值槽位编号；格式非法返回 null。
+ * 「P<数字>」格式判断只在本函数一处，其他消费点一律复用。
+ */
+function parseSlotNumber(id) {
+  return typeof id === 'string' && /^P\d+$/.test(id) ? Number(id.slice(1)) : null;
 }
 
 function validateSnapshotFieldTypes(oc, ocPath, name, errors) {
@@ -323,7 +330,8 @@ export function validateSnapshot(snapshot) {
       }
       const { id, label } = slot.position_info;
 
-      if (typeof id !== 'string' || !/^P\d+$/.test(id)) {
+      const slotNumberValue = parseSlotNumber(id);
+      if (slotNumberValue === null) {
         errors.push(
           issue(
             'snapshot.slot_id_invalid',
@@ -380,7 +388,6 @@ export function validateSnapshot(snapshot) {
         return;
       }
       seenLabels.add(normLabel);
-      const slotNumberValue = typeof id === 'string' && /^P\d+$/.test(id) ? slotNumber(id) : null;
       slots.push({ id, slotNumber: slotNumberValue, label, normLabel });
     });
 
@@ -398,21 +405,21 @@ export function validateSnapshot(snapshot) {
 function validateRangeField(range, where, path, errors) {
   if (!Array.isArray(range) || range.length !== 2) {
     errors.push(
-      issue('policy.cpr_range_not_pair', path, `人工策略非法：${where} 必须是两个数值的数组`, range),
+      issueWithValue('policy.cpr_range_not_pair', path, `人工策略非法：${where} 必须是两个数值的数组`, range),
     );
     return null;
   }
   for (const value of range) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       errors.push(
-        issue('policy.cpr_range_not_number', path, `人工策略非法：${where} 含非有限数字`, range),
+        issueWithValue('policy.cpr_range_not_number', path, `人工策略非法：${where} 含非有限数字`, range),
       );
       return null;
     }
     if (value < RANGE_VALUE_MIN || value > RANGE_VALUE_MAX) {
       errors.push(
-        issue(
-          'policy.cpr_range_out_of_bounds',
+          issueWithValue(
+            'policy.cpr_range_out_of_bounds',
           path,
           `人工策略非法：${where} 的数值 ${value} 不在 [${RANGE_VALUE_MIN}, ${RANGE_VALUE_MAX}] 内`,
           range,
@@ -455,7 +462,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
   const ocByName = new Map(source.ocs.map((oc) => [oc.name, oc]));
 
   if (!isPlainObject(policy)) {
-    errors.push(issue('policy.not_object', 'policy', '人工策略非法：顶层不是对象', policy));
+    errors.push(issueWithValue('policy.not_object', 'policy', '人工策略非法：顶层不是对象', policy));
     return { errors, warnings, policy: null, ...classifyErrors(errors) };
   }
 
@@ -467,7 +474,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
     if (missing.length > 0) parts.push(`缺少 ${missing.join('、')}`);
     if (extra.length > 0) parts.push(`多出 ${extra.join('、')}`);
     errors.push(
-      issue(
+      issueWithValue(
         'policy.tables_invalid',
         'policy',
         `人工策略非法：顶层必须恰好包含 ${POLICY_TABLES.join('、')} 三张表（${parts.join('；')}）`,
@@ -482,7 +489,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
     const value = policy[table];
     if (!Array.isArray(value)) {
       errors.push(
-        issue(
+        issueWithValue(
           'policy.list_not_array',
           `policy.${table}`,
           `人工策略非法：${table} 必须是字符串数组`,
@@ -499,7 +506,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
       const itemPath = `policy.${table}[${index}]`;
       if (typeof item !== 'string') {
         errors.push(
-          issue(
+          issueWithValue(
             'policy.list_item_not_string',
             itemPath,
             `人工策略非法：${table} 含非字符串元素`,
@@ -511,7 +518,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
       }
       if (!ocByName.has(item)) {
         errors.push(
-          issue(
+          issueWithValue(
             'policy.unknown_oc',
             itemPath,
             `人工策略非法：${table} 引用未知 OC 名 "${item}"（不在官方快照中）`,
@@ -523,7 +530,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
       }
       if (seen.has(item)) {
         errors.push(
-          issue(
+          issueWithValue(
             'policy.duplicate_oc',
             itemPath,
             `人工策略非法：${table} 含重复 OC 名 "${item}"`,
@@ -544,7 +551,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
     const rawCpr = policy[CPR];
     if (!isPlainObject(rawCpr)) {
       errors.push(
-        issue(
+        issueWithValue(
           'policy.cpr_not_object',
           `policy.${CPR}`,
           `人工策略非法：${CPR} 必须是对象`,
@@ -557,7 +564,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
         const oc = ocByName.get(ocName);
         if (!oc) {
           errors.push(
-            issue(
+            issueWithValue(
               'policy.cpr_unknown_oc',
               ocPath,
               `人工策略非法：${CPR} 引用未知 OC 名 "${ocName}"（不在官方快照中）`,
@@ -568,7 +575,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
         }
         if (!isPlainObject(rawRoles)) {
           errors.push(
-            issue(
+            issueWithValue(
               'policy.cpr_roles_not_object',
               ocPath,
               `人工策略非法：${CPR}["${ocName}"] 必须是对象`,
@@ -584,7 +591,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
           const itemPath = `${ocPath}[${JSON.stringify(label)}]`;
           if (!officialLabels.has(label)) {
             errors.push(
-              issue(
+              issueWithValue(
                 'policy.cpr_unknown_slot',
                 itemPath,
                 `人工策略非法：${CPR}["${ocName}"] 引用未知岗位 label "${label}"（不在官方快照中）`,
@@ -596,7 +603,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
           }
           if (!isPlainObject(item)) {
             errors.push(
-              issue(
+              issueWithValue(
                 'policy.cpr_range_not_object',
                 itemPath,
                 `人工策略非法：${CPR}["${ocName}"]["${label}"] 必须是对象`,
@@ -612,7 +619,7 @@ export function validatePolicy(policy, snapshotOrOcs) {
             RANGE_FIELDS.some((key) => !itemKeys.includes(key));
           if (invalidKeys) {
             errors.push(
-              issue(
+              issueWithValue(
                 'policy.cpr_range_keys_invalid',
                 itemPath,
                 `人工策略非法：${CPR}["${ocName}"]["${label}"] 必须且仅包含 greenRange 与 yellowRange`,

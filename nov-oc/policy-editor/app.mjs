@@ -46,8 +46,13 @@ import {
   requestTornSnapshot,
   snapshotDiffSummary,
 } from './refresh.mjs';
-import { formatSlotOption, formatWeight, formatWeightLabel, getWeight } from './weights.mjs';
-import { errorMessage, formatIssueValue, isPlainObject } from './util.mjs';
+import {
+  formatSlotOption,
+  formatWeightLabel,
+  getWeight,
+  weightBadgeHtml,
+} from './weights.mjs';
+import { errorMessage, esc, formatIssueValue, isPlainObject } from './util.mjs';
 
 const CPR_LABEL = TABLE_LABELS[TABLE_NAMES.CPRRange];
 
@@ -67,14 +72,6 @@ const state = {
 // Torn 刷新请求态：只保存进行中的请求控制与序号，绝不保存 API key。
 let activeRefresh = null;
 let refreshRequestSeq = 0;
-
-function esc(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 /* ---------- 编辑状态辅助 ---------- */
 
@@ -133,11 +130,7 @@ function difficultyBadge(difficulty, small) {
 }
 
 function weightBadge(ocName, slotLabel) {
-  const weight = getWeight(state.baseline.weights, ocName, slotLabel);
-  if (weight === null) {
-    return `<span class="slot-weight">${esc(formatWeightLabel(weight))}</span>`;
-  }
-  return `<span class="slot-weight">权重<b>${esc(formatWeight(weight))}</b></span>`;
+  return weightBadgeHtml(getWeight(state.baseline.weights, ocName, slotLabel));
 }
 
 function slotTagHtml(ocName, label) {
@@ -1444,19 +1437,10 @@ function renderTabBody() {
 function renderSummaryActions() {
   const summary = computeChangeSummary(state.editor);
   const exportStatus = getExportStatus(state.editor);
-  const breakdown = [];
-  if (summary.breakdown[TABLE_NAMES.CPRRange] > 0) {
-    const cprCount = summary.breakdown[TABLE_NAMES.CPRRange];
-    breakdown.push(`${TABLE_LABELS[TABLE_NAMES.CPRRange]} ${cprCount}`);
-  }
-  if (summary.breakdown[TABLE_NAMES.OC_NOT_DO] > 0) {
-    const notDoCount = summary.breakdown[TABLE_NAMES.OC_NOT_DO];
-    breakdown.push(`${TABLE_LABELS[TABLE_NAMES.OC_NOT_DO]} ${notDoCount}`);
-  }
-  if (summary.breakdown[TABLE_NAMES.RESTRICTION_OC_LIST] > 0) {
-    const restrictionCount = summary.breakdown[TABLE_NAMES.RESTRICTION_OC_LIST];
-    breakdown.push(`${TABLE_LABELS[TABLE_NAMES.RESTRICTION_OC_LIST]} ${restrictionCount}`);
-  }
+  // 展示顺序固定为 CPR 区间在前、两张名单表在后（与页签一致），按策略表常量单次遍历生成。
+  const breakdown = [TABLE_NAMES.CPRRange, ...LIST_TABLES]
+    .filter((table) => summary.breakdown[table] > 0)
+    .map((table) => `${TABLE_LABELS[table]} ${summary.breakdown[table]}`);
   if (summary.breakdown.snapshot > 0) breakdown.push('官方快照 1');
   const breakdownTitle = breakdown.length > 0 ? `改动构成：${breakdown.join('、')}` : '当前与 main 基线一致';
 

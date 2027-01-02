@@ -5,7 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASELINE_URLS, loadBaseline, loadWeights } from '../policy-editor/baseline.mjs';
-import { extractWeights, formatWeight, getWeight } from '../policy-editor/weights.mjs';
+import {
+  extractWeights,
+  formatWeight,
+  formatWeightLabel,
+  getWeight,
+  weightBadgeHtml,
+} from '../policy-editor/weights.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(TEST_DIR, '..');
@@ -89,6 +95,22 @@ test('weights：从 data.json 读取 INFLUENCE，取整展示，缺失返回 —
   assert.equal(formatWeight(-0.2), '0');
   assert.equal(formatWeight(null), '—');
   assert.equal(formatWeight(undefined), '—');
+
+  // 缺失与有值统一走同一格式化体系：文案同源，徽标标记只由 weightBadgeHtml 决定。
+  assert.equal(formatWeightLabel(12.6), '权重 13');
+  assert.equal(formatWeightLabel(null), '权重 —');
+  assert.equal(
+    weightBadgeHtml(12.6),
+    '<span class="slot-weight">权重<b>13</b></span>',
+  );
+  assert.equal(
+    weightBadgeHtml(null),
+    '<span class="slot-weight">权重 —</span>',
+  );
+  assert.equal(
+    weightBadgeHtml(undefined),
+    '<span class="slot-weight">权重 —</span>',
+  );
 });
 
 test('真实 data.json：权重可用，占位 0 如实显示 0，缺失显示 —', () => {
